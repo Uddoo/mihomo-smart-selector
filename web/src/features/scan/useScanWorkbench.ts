@@ -69,6 +69,7 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
   const showProfile = ref(false)
   const now = ref(Date.now())
   let ageTimer: number | undefined
+  let preflightTimer: number | undefined
   let previewRevision = 0
   let previewController: AbortController | undefined
   let disposed = false
@@ -377,7 +378,6 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
   // Filter edits arrive as bursts (region toggles, provider picks, mode
   // changes). Coalescing them keeps a single preview in flight per settled
   // state instead of one request per keystroke.
-  let preflightTimer: number | undefined
   function schedulePreflight(delay = 250) {
     // Invalidate synchronously, before the debounce window or any queued response.
     invalidatePreview()
@@ -397,17 +397,19 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
     // for this revision can authorize a scan or a binding write.
     const controller = new AbortController()
     previewController = controller
+    const requestIsCurrent = () =>
+      !disposed && !controller.signal.aborted && revision === previewRevision
     try {
       const response = await api<ScanPreview>('/scans/preflight', {
         method: 'POST',
         body: JSON.stringify(body()),
         signal: controller.signal,
       })
-      if (disposed || controller.signal.aborted || revision !== previewRevision) return
+      if (!requestIsCurrent()) return
       preview.value = response
       previewCurrent.value = true
     } catch (error) {
-      if (disposed || controller.signal.aborted || revision !== previewRevision) return
+      if (!requestIsCurrent()) return
       preview.value = null
       failure.value = error instanceof Error ? error.message : '无法生成扫描预检'
     } finally {

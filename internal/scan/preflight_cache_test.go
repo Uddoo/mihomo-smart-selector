@@ -109,7 +109,8 @@ func TestScanStillReadsFreshMembership(t *testing.T) {
 	if _, err := manager.Preflight(ctx, model.ScanRequest{TargetGroup: "ChatGPT", Mode: "quick"}); err != nil {
 		t.Fatal(err)
 	}
-	before := client.proxyReads.Load()
+	proxiesBefore := client.proxyReads.Load()
+	providersBefore := client.providerReads.Load()
 
 	scan, err := manager.Start(model.ScanRequest{TargetGroup: "ChatGPT", Mode: "quick"})
 	if err != nil {
@@ -122,8 +123,11 @@ func TestScanStillReadsFreshMembership(t *testing.T) {
 	if got, err := manager.Get(ctx, scan.ID); err != nil || got.Status != model.ScanComplete {
 		t.Fatalf("scan did not complete: %+v, %v", got, err)
 	}
-	if client.proxyReads.Load() <= before {
+	if client.proxyReads.Load() <= proxiesBefore {
 		t.Fatal("scan reused the preflight catalog cache instead of reading fresh membership")
+	}
+	if client.providerReads.Load() <= providersBefore {
+		t.Fatal("scan reused the preflight provider cache instead of reading fresh providers")
 	}
 }
 

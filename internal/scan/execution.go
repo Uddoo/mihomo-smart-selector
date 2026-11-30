@@ -112,7 +112,7 @@ func (m *Manager) scan(ctx context.Context, scan model.Scan) ([]model.NodeResult
 }
 
 func (m *Manager) discoverCandidates(ctx context.Context, request model.ScanRequest) ([]candidate, error) {
-	read := m.readFreshCatalog(ctx)
+	read := readCatalog(ctx, m.client.ListProxies, m.client.ListProviders)
 	group, proxies, providerByNode, err := m.membershipFrom(request, read)
 	if err != nil {
 		return nil, err
@@ -137,48 +137,30 @@ type catalogRead struct {
 	providerErr error
 }
 
-// readFreshCatalog reads both catalogs concurrently. They are independent
-// endpoints, so overlapping them removes a whole round-trip from every scan
-// and preflight instead of paying for them back to back.
-func (m *Manager) readFreshCatalog(ctx context.Context) catalogRead {
+// Both catalog reads can run concurrently and report their errors independently.
+func readCatalog(ctx context.Context,
+	listProxies func(context.Context) (map[string]mihomo.Proxy, error),
+	listProviders func(context.Context) ([]mihomo.Provider, error),
+) catalogRead {
 	var read catalogRead
 	var wg sync.WaitGroup
 	wg.Add(2)
 	go func() {
 		defer wg.Done()
-		read.proxies, read.proxyErr = m.client.ListProxies(ctx)
+		read.proxies, read.proxyErr = listProxies(ctx)
 	}()
 	go func() {
 		defer wg.Done()
-		read.providers, read.providerErr = m.client.ListProviders(ctx)
-	}()
-	wg.Wait()
-	return read
-}
-
-// readCachedCatalog serves preflight from the read-only catalog cache, so a
-// burst of filter changes costs no Controller round-trips at all. Scans and
-// selection never come here; they always read fresh membership.
-func (m *Manager) readCachedCatalog(ctx context.Context) catalogRead {
-	var read catalogRead
-	var wg sync.WaitGroup
-	wg.Add(2)
-	go func() {
-		defer wg.Done()
-		read.proxies, read.proxyErr = m.catalogProxies(ctx)
-	}()
-	go func() {
-		defer wg.Done()
-		read.providers, read.providerErr = m.catalogProviders(ctx)
+		read.providers, read.providerErr = listProviders(ctx)
 	}()
 	wg.Wait()
 	return read
 }
 
 // preflightMembership is read-only: a preview never needs membership fresher
-// than the catalog snapshot, and reusing it keeps previews off the network.
+// than the cached catalog snapshot. Scans and selection read fresh membership.
 func (m *Manager) preflightMembership(ctx context.Context, request model.ScanRequest) (mihomo.Proxy, map[string]mihomo.Proxy, map[string]string, error) {
-	return m.membershipFrom(request, m.readCachedCatalog(ctx))
+	return m.membershipFrom(request, readCatalog(ctx, m.catalogProxies, m.catalogProviders))
 }
 
 func (m *Manager) membershipFrom(request model.ScanRequest, read catalogRead) (mihomo.Proxy, map[string]mihomo.Proxy, map[string]string, error) {

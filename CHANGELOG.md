@@ -8,6 +8,17 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [v0.6.3] - 2026-11-30
+
+### Changed
+
+- Consolidate real-time and cached scan catalog reads behind one concurrent implementation without changing endpoint selection, cancellation, or error semantics.
+- Share the stale-preview request guard used by successful and failed scan preflight responses.
+
+### Tests
+
+- Assert that a real scan refreshes both proxy and provider catalogs after a cached preflight.
+
 ## [v0.6.2] - 2026-11-25
 
 ### Changed
@@ -658,7 +669,8 @@ The rc.6 build candidate was not published. This release includes its changes.
 - GitHub Actions use read-only repository permissions, non-persistent checkout
   credentials, fixed runner/tool versions, and full commit-SHA action pins.
 
-[Unreleased]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.2...HEAD
+[Unreleased]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.3...HEAD
+[v0.6.3]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.2...v0.6.3
 [v0.6.2]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.1...v0.6.2
 [v0.6.1]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.0...v0.6.1
 [v0.6.0]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.5.0...v0.6.0
