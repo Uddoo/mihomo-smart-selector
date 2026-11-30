@@ -10,7 +10,7 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Show the project version from `web/package.json` beneath the GitHub link in the sidebar, so operators can confirm the deployed build at a glance.
+- Show the project version from `web/package.json` in the sidebar and the settings footer, so operators can confirm the deployed build at a glance.
 
 ## [v0.6.3] - 2026-11-30
 

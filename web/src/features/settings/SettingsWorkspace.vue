@@ -4,6 +4,7 @@ import { nextTick, ref } from 'vue'
 import { consumePanelFocus, ipIntelligencePanelID, requestPanelFocus } from '../../app/panelFocus'
 import { t } from '../../i18n/index'
 import AsyncPanel from '../../shared/components/AsyncPanel.vue'
+import ProjectVersion from '../../shared/components/ProjectVersion.vue'
 import type { Group, ProbeProfileSummary } from '../../shared/types/models'
 import AppearanceSettings from './AppearanceSettings.vue'
 import type { AppearanceMode, Palette as AppearancePalette, ResolvedTheme } from './appearance'
@@ -210,6 +211,7 @@ function onCategoryKeydown(event: KeyboardEvent) {
           aria-hidden="true"
         />
       </a>
+      <ProjectVersion class="settings-version" />
     </footer>
   </section>
 </template>
@@ -297,6 +299,10 @@ function onCategoryKeydown(event: KeyboardEvent) {
 }
 .settings-footer a:hover {
   color: var(--text);
+}
+.settings-version {
+  align-self: center;
+  margin-left: auto;
 }
 @media (max-width: 760px) {
   .settings-navigation {
