@@ -25,13 +25,25 @@ type parallelSource struct {
 	active, peak  int
 	metadataBlock string
 	missing       string
+	hold          map[string]bool
+	released      chan struct{}
 }
 
 func (*parallelSource) MonitorScope() string { return "parallel-controller" }
 func (s *parallelSource) MonitorCatalog(ctx context.Context, group, profile string) (config.ProbeProfile, []model.MonitorNode, string, error) {
 	s.mu.Lock()
 	block, missing, current := s.metadataBlock == group, s.missing == group, s.current[group]
+	held, released := s.hold[group], s.released
 	s.mu.Unlock()
+	if held && released != nil {
+		// A held group waits for the test to observe its blocked peer, so the
+		// concurrency peak reflects worker slots rather than goroutine order.
+		select {
+		case <-released:
+		case <-ctx.Done():
+			return config.ProbeProfile{}, nil, "", ctx.Err()
+		}
+	}
 	if block {
 		s.once.Do(func() { close(s.started) })
 		<-ctx.Done()
@@ -122,8 +134,19 @@ func awaitCondition(t *testing.T, check func() bool) {
 func TestSharedSchedulerSlowGroupPauseAndShutdown(t *testing.T) {
 	m, store, source, plans, clock := parallelFixture(t, "A", "B", "C", "D")
 	source.block = "A-a"
+	// The scheduler dispatches A and B first; hold B, C and D at the catalog
+	// until A's blocked probe is observably in flight. Otherwise the peak can be
+	// sampled after every fast group finished and before A entered MonitorDelay.
+	source.hold = map[string]bool{"B": true, "C": true, "D": true}
+	source.released = make(chan struct{})
 	m.order = []string{plans["A"].TaskID, plans["B"].TaskID, plans["C"].TaskID, plans["D"].TaskID}
 	m.Start()
+	select {
+	case <-source.started:
+	case <-time.After(4 * time.Second):
+		t.Fatal("the blocked probe never started")
+	}
+	close(source.released)
 	awaitCondition(t, func() bool {
 		source.mu.Lock()
 		defer source.mu.Unlock()

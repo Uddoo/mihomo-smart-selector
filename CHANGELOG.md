@@ -12,6 +12,10 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 - Show the project version from `web/package.json` in the sidebar and the settings footer, so operators can confirm the deployed build at a glance.
 
+### Tests
+
+- Wait for the blocked monitor probe before sampling scheduler concurrency, so the shared-worker assertion no longer depends on goroutine start order.
+
 ## [v0.6.3] - 2026-11-30
 
 ### Changed
