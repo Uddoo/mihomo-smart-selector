@@ -8,6 +8,10 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- Show the project version from `web/package.json` beneath the GitHub link in the sidebar, so operators can confirm the deployed build at a glance.
+
 ## [v0.6.3] - 2026-11-30
 
 ### Changed

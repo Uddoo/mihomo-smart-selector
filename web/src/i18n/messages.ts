@@ -322,6 +322,7 @@ export const en = {
   安全连接: 'Connect securely',
   跳至主内容: 'Skip to main content',
   主导航: 'Main navigation',
+  项目版本: 'Project version',
   'Controller 已连接': 'Controller connected',
   'Controller 不可用': 'Controller unavailable',
   '扫描手动选择 · 监控可自动切换': 'Scan: manual selection · Monitor: optional auto switch',

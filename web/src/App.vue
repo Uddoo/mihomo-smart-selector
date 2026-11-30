@@ -22,6 +22,7 @@ import SettingsWorkspace from './features/settings/SettingsWorkspace.vue'
 import { useAppearance } from './features/settings/useAppearance'
 import AsyncPanel from './shared/components/AsyncPanel.vue'
 import { provideUnsavedChanges } from './app/unsavedChanges'
+import { version as projectVersion } from '../package.json'
 const panels = {
   nodes: () => import('./features/node-catalog/NodeCatalog.vue'),
   history: () => import('./features/history/SwitchHistory.vue'),
@@ -182,6 +183,14 @@ const currentPage = computed(
             aria-hidden="true"
           />
         </a>
+        <p class="project-version"
+          ><span>{{ t('项目版本') }}</span
+          ><span
+            class="project-version-value"
+            translate="no"
+            >v{{ projectVersion }}</span
+          ></p
+        >
         <div
           class="sidebar-connection"
           :class="{ offline: !health?.mihomo_connected }"
