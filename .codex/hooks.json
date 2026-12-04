@@ -6,8 +6,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \".agents/skills/impeccable/scripts/impeccable\" ] || \".agents/skills/impeccable/scripts/impeccable\" hook",
-            "commandWindows": "if exist \".agents/skills/impeccable/scripts/impeccable.cmd\" (\".agents/skills/impeccable/scripts/impeccable.cmd\" hook & exit /b)",
+            "command": "[ ! -f \".agents/skills/impeccable/scripts/impeccable\" ] || sh \".agents/skills/impeccable/scripts/impeccable\" hook",
+            "commandWindows": "if (Test-Path -LiteralPath '.agents/skills/impeccable/scripts/impeccable.cmd' -PathType Leaf) { & '.agents/skills/impeccable/scripts/impeccable.cmd' hook; exit $LASTEXITCODE }",
             "timeout": 5,
             "statusMessage": "Checking UI changes"
           }
@@ -19,8 +19,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "[ ! -f \".agents/skills/impeccable/scripts/impeccable\" ] || \".agents/skills/impeccable/scripts/impeccable\" hook",
-            "commandWindows": "if exist \".agents/skills/impeccable/scripts/impeccable.cmd\" (\".agents/skills/impeccable/scripts/impeccable.cmd\" hook & exit /b)",
+            "command": "[ ! -f \".agents/skills/impeccable/scripts/impeccable\" ] || sh \".agents/skills/impeccable/scripts/impeccable\" hook",
+            "commandWindows": "if (Test-Path -LiteralPath '.agents/skills/impeccable/scripts/impeccable.cmd' -PathType Leaf) { & '.agents/skills/impeccable/scripts/impeccable.cmd' hook; exit $LASTEXITCODE }",
             "timeout": 30,
             "statusMessage": "Design deep pass"
           }

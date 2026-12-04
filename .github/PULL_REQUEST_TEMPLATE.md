@@ -25,7 +25,7 @@ evidence.
 - [ ] New or changed behavior has focused tests.
 - [ ] Embedded web assets match the Vue production build, if `web/` changed.
 - [ ] `README.md` (Chinese) and `README.en.md` (English) remain aligned when shared contracts changed.
-- [ ] `docs/architecture.md` and `CHANGELOG.md` were updated when required.
+- [ ] User-facing documentation and `CHANGELOG.md` reflect visible changes, if applicable.
 - [ ] Logs, screenshots, and configs contain no secrets or private identifiers.
 
 ## Evidence boundary

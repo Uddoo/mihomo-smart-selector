@@ -48,7 +48,7 @@ body:
     attributes:
       label: Submission checks
       options:
-        - label: I searched existing issues and the roadmap boundary in docs/architecture.md.
+        - label: I searched existing issues for this request.
           required: true
         - label: I did not include credentials or private network details.
           required: true

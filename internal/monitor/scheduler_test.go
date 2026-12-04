@@ -158,6 +158,19 @@ func TestSharedSchedulerSlowGroupPauseAndShutdown(t *testing.T) {
 	if peak != BackgroundWorkers {
 		t.Fatal("workers are unbounded or a slow group blocked the others", peak)
 	}
+	// Other groups must publish observations before the slow group is paused.
+	awaitCondition(t, func() bool {
+		for _, group := range []string{"B", "C", "D"} {
+			samples, err := store.MonitorSamples(context.Background(), plans[group].ID, m.now().Add(-time.Minute))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(samples) == 0 {
+				return false
+			}
+		}
+		return true
+	})
 	if _, err := m.SaveTask(context.Background(), plans["A"].TaskID, model.MonitorRequest{Revision: 1, Enabled: false}); err != nil {
 		t.Fatal(err)
 	}

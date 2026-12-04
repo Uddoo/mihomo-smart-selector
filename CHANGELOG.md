@@ -8,6 +8,8 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [v0.6.4] - 2026-12-04
+
 ### Added
 
 - Show the project version from `web/package.json` in the sidebar and the settings footer, so operators can confirm the deployed build at a glance.
@@ -15,6 +17,12 @@ the project uses [Semantic Versioning](https://semver.org/).
 ### Tests
 
 - Wait for the blocked monitor probe before sampling scheduler concurrency, so the shared-worker assertion no longer depends on goroutine start order.
+- Require other monitor groups to persist observations while the slow group is still active.
+- Enforce the HTTP API's SQL boundary, TypeScript setup in Vue components, and reduced-motion behavior in browser tests.
+
+### Changed
+
+- Retire redundant internal Agent skills and specifications. Keep installation and operation guides, the design detector, and its source and licensing metadata.
 
 ## [v0.6.3] - 2026-11-30
 
@@ -677,7 +685,8 @@ The rc.6 build candidate was not published. This release includes its changes.
 - GitHub Actions use read-only repository permissions, non-persistent checkout
   credentials, fixed runner/tool versions, and full commit-SHA action pins.
 
-[Unreleased]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.3...HEAD
+[Unreleased]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.4...HEAD
+[v0.6.4]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.3...v0.6.4
 [v0.6.3]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.2...v0.6.3
 [v0.6.2]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.1...v0.6.2
 [v0.6.1]: https://github.com/Uddoo/mihomo-smart-selector/compare/v0.6.0...v0.6.1

@@ -110,6 +110,11 @@ test('all five palettes keep text, controls and semantic statuses readable in bo
 test('keyboard selection and narrow layouts work in both languages without animation', async ({page}) => {
   await page.emulateMedia({reducedMotion:'reduce'})
   await page.goto('/#/settings')
+  const themeToggle = page.locator('button.theme')
+  await expect(themeToggle).toHaveCSS('transition-duration', '0s')
+  await page.emulateMedia({reducedMotion:'no-preference'})
+  await expect(themeToggle).not.toHaveCSS('transition-duration', '0s')
+  await page.emulateMedia({reducedMotion:'reduce'})
   await palette(page,'geist').focus()
   await page.keyboard.press('ArrowRight')
   await expect(palette(page,'ocean')).toBeChecked()
