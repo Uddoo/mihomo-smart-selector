@@ -36,6 +36,15 @@ async function controlledScan(page, seed) {
   return state
 }
 
+test('running scan suppresses its spinner animation when reduced motion is requested', async ({page, request}) => {
+  await page.emulateMedia({reducedMotion: 'no-preference'})
+  await controlledScan(page, await seedScan(request))
+  const spinner = page.locator('.scan-button svg.spinning').filter({visible: true})
+  await expect(spinner).toHaveCSS('animation-name', 'spin')
+  await page.emulateMedia({reducedMotion: 'reduce'})
+  await expect(spinner).toHaveCSS('animation-name', 'none')
+})
+
 test('real scan exposes pending confirmation and retains completed statistics without switching', async ({page}) => {
   let release
   const gate = new Promise(resolve => { release = resolve })

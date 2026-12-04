@@ -70,53 +70,12 @@ pnpm --dir web install --frozen-lockfile
 For local UI work, start `cmd/mihomo-mock` and the real service with a copied
 development config. Never commit the copied config or its SQLite data.
 
-## Repository layout
-
-```text
-cmd/mihomo-smart-selector  application entry point
-cmd/mihomo-mock            development-only Controller fixture
-internal/api               HTTP API and embedded Vue application
-internal/config            configuration, validation, and Probe Profiles
-internal/connection        private Controller connection overrides
-internal/history           SQLite migrations, scan/monitor evidence and retention
-internal/mihomo            Mihomo Controller client
-internal/model             shared backend data contracts
-internal/monitor           task runtimes, shared scheduler and fault failover
-internal/regions           name-based region classifier
-internal/scan              candidate, probe, score, and selection pipeline
-web                        Vue 3 source and pnpm lockfile
-web/src/app                application lifetime, discovery and navigation
-web/src/features           scan, monitor, connectivity, catalog, history, settings
-web/src/shared             shared components, request helpers and data contracts
-deploy/openwrt             reviewed OpenWrt/iStoreOS template
-tools                      build, verification, and process smoke scripts
-```
-
-See [project structure](docs/project-structure.md) for module ownership, frontend
-state lifetime and the rules for adding or moving a file. Current behavior is in
-[architecture](docs/architecture.md); dated plans and acceptance records are in
-[design records](docs/design/README.md).
-
-Frontend source uses the pinned Prettier configuration in `web/.prettierrc.json`.
-Run `pnpm --dir web format` after editing; `pnpm --dir web format:check` is part of
-the verification contract. Unit tests stay beside the code and are discovered
-recursively from `web/src` and `web/build` by `pnpm --dir web test`. Browser tests
-remain in `web/e2e` and are run separately. Keep formatting and behavior changes
-separately reviewable when preparing commits.
-
 ## Make a focused change
 
 - Keep unrelated changes out of the pull request.
-- Preserve fail-closed behavior for authentication, candidate validation,
-  strict verification, egress verification, and Selector writes.
-- Do not turn reachability or an HTTP status into a claim about login,
-  subscription entitlement, playback, or regional unlock.
-- Add or update tests for changed backend behavior.
 - Update both `README.md` (Chinese, the default) and `README.en.md` (English)
   when changing shared README contracts. Keep `README.zh-CN.md` as a compatibility
   entry point for existing links.
-- Update `docs/architecture.md` when changing API routes, retained data, probe
-  semantics, or security invariants.
 - Update `CHANGELOG.md` for user-visible or operator-visible changes.
 
 The Vue production build is committed under `internal/api/static` so a clean Go

@@ -57,7 +57,7 @@
 | 无法验证 | 跨域校验未完成，或检测到请求被页面安全策略阻止 | 浏览器通常无法区分 CORS、重定向及网络错误，不猜测具体原因 |
 | 超时 / 探测失败 | 未在时限内完成，或请求失败 | 不直接推断整个服务不可用 |
 
-分组与总览的“可达”包含已收到的可读取错误响应（例如 HTTP 403）；延迟中位数和平均值仅使用成功探测样本。详情显示每次可读取的实际状态码，及该服务的目标类型、预期响应、正文、跳转与缓存规则。完整清单与维护边界见 [探测目标与规则](connectivity-targets.md)。
+分组与总览的“可达”包含已收到的可读取错误响应（例如 HTTP 403）；延迟中位数和平均值仅使用成功探测样本。详情显示每次可读取的实际状态码，及该服务的目标类型、预期响应、正文、跳转与缓存规则。逐服务规则见 [实际使用的探测目录](../web/public/connectivity-targets.json)。
 
 ### 复用节点严格验证
 
@@ -89,7 +89,7 @@ Click or tap a service card, or focus its sample strip and press Enter / Space, 
 
 Probes omit cookies, application credentials and referrers. Each target declares a request mode, expected status/body/content type, redirect policy and cache policy. CORS-readable responses are checked; opaque `no-cors` responses remain limited evidence. All probes use `no-store`; only audited endpoints receive a nonce. Latency ends at headers, while any declared body validation shares the 2.5-second deadline and reads at most 64 KiB. Raw bodies are discarded, including IP-bearing diagnostic responses. Browser restrictions and redirects outside the compiled origin allowlist can fail. Region headings organize services and do not identify their servers or the actual egress location. Data lives only in this page's memory.
 
-**Reachable** means a response was received; **Verified** means the readable response matched its declared rules; **Resource reachable** only describes a static resource. **Response mismatch** reports an unexpected status/type/body or an oversized body; a readable error response still counts as reachable but remains an issue and does not contribute a successful latency. **Unable to verify** means the cross-origin check could not complete; the browser does not reliably distinguish CORS, redirects and network errors. No level establishes login, playback, entitlement, transactions or model inference. See the [target inventory](connectivity-targets.md) for the complete per-service contracts.
+**Reachable** means a response was received; **Verified** means the readable response matched its declared rules; **Resource reachable** only describes a static resource. **Response mismatch** reports an unexpected status/type/body or an oversized body; a readable error response still counts as reachable but remains an issue and does not contribute a successful latency. **Unable to verify** means the cross-origin check could not complete; the browser does not reliably distinguish CORS, redirects and network errors. No level establishes login, playback, entitlement, transactions or model inference. See the [runtime target catalog](../web/public/connectivity-targets.json) for the complete per-service rules.
 
 Bound services expose **Strict node verification**. Reading a record is explicit and read-only. A pass requires the exact binding/group/profile/configured member, a completed scan without warnings, all strict checks, matching rule identity and a valid expiry. The Go-generated rule identity includes body assertions without exposing their contents. Old records without that identity remain historical evidence and request a new scan. Navigation and configuration changes discard stale reads; expiry updates the displayed state. The workbench action only prefills group and service and requires a manual scan start. Existing dedicated-proxy checks and cleanup are reused. Node evidence describes the Go service's dedicated probe path during that scan and never proves this browser's actual path.
 

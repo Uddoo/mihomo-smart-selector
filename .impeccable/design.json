@@ -713,46 +713,5 @@
       "html": "<span class=\"ds-sample\">示例数据 / Sample data</span>",
       "css": ".ds-sample{font-family:\"Geist\", \"PingFang SC\", \"Microsoft YaHei\", system-ui, sans-serif;display:inline-block;background:var(--bg,#fafafa);color:var(--muted,#666);padding:4px 8px;border-radius:5px;font-size:11px;line-height:1.5;white-space:nowrap}"
     }
-  ],
-  "narrative": {
-    "northStar": "证据优先的网络工作台",
-    "overview": "以中性表面、清晰文字和细边界组织扫描、监控与节点比较。Geist 决定字体、明暗基底和克制的控件形状；Carbon Data Table 提供表格工具栏、显式排序、独立行操作与分页的局部交互参考。\n\n界面服务于比较证据并作出明确操作。保留产品名称、六个现有页面、双语和明暗主题；扫描性能评分、历史健康分、样本限制与确认步骤各自可辨。视觉更新基于现有 Vue 3、TypeScript、Vite、原生 CSS 和 Lucide，不引入 Geist 或 Carbon 的 React 组件。",
-    "keyCharacteristics": [
-      "中性主按钮与表面，状态色各有用途。",
-      "Geist 排版与 Geist Mono 数字证据，中文使用本机 CJK 回退。",
-      "表格、详情和确认各有清楚的阅读与操作边界。",
-      "响应式适配保留关键证据、六个导航入口和可见焦点。"
-    ],
-    "rules": [
-      {
-        "name": "Neutral Frame",
-        "body": "主按钮和当前导航使用中性色；蓝色用于焦点、链接、运行进度等交互语义，成功、失败与提醒使用各自状态色。",
-        "section": "colors"
-      },
-      {
-        "name": "Evidence Type",
-        "body": "正文和节点身份使用 Geist 字体栈；代码、排名、表格数字与评分使用适合比较的数字排版，完整保留单位、分母和证据限制。",
-        "section": "typography"
-      },
-      {
-        "name": "Flat Structure",
-        "body": "常驻内容依靠表面色和细边界分层；阴影只表达浮层或遮挡关系，不替代结构。",
-        "section": "elevation"
-      }
-    ],
-    "dos": [
-      "Do 延续现有颜色变量和字体栈，并同时检查简体中文、英文、明暗主题。",
-      "Do 保留样本量、覆盖率、有效期、未验证状态以及两种评分的不同分母。",
-      "Do 让搜索、筛选、排序和详情浏览保持可逆；切换节点继续经过明确确认与 Controller 回读。",
-      "Do 为图标按钮提供可访问名称，为状态提供文字，并遵循减少动态效果的偏好。",
-      "Do 在开发 mock 页面及其候选抽屉内显示示例数据标记；发布截图说明数据来源。"
-    ],
-    "donts": [
-      "Don't 用蓝色铺满主导航和主操作，或把中性深色表面改回蓝灰底色。",
-      "Don't 为所有标题、控件、抽屉强套同一尺寸；沿用各自上下文和断点。",
-      "Don't 把评分、推断地区或可达性展示成登录、解锁、播放验证的证明。",
-      "Don't 翻译节点、策略组、Provider 名称、URL、ID 或用户输入，也不要用译文判断业务状态。",
-      "Don't 用装饰性动画、无说明的颜色或新增 UI 框架替代已有可读结构。"
-    ]
-  }
+  ]
 }

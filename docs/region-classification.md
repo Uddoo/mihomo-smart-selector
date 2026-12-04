@@ -19,9 +19,7 @@
 
 ## 内置词典与旧配置
 
-程序内置 40 个常见国家和地区的中文名、英文名、地区代码、旗帜及常见城市别名。
-覆盖 JP、US、KR、HK、TW、SG、AE、AU、BR、CA、CL、DE、FR、GB、ID、IN、IT、MX、MY、NL、PH、RU、TH、VN、MO、CN、NZ、CH、SE、NO、FI、DK、IE、ES、PT、AT、BE、PL、TR、ZA。
-只有词典中支持的旗帜才会命中；这不是完整的全球地理或城市数据库。
+查阅[内置词典](../internal/config/regions.go)可以确认支持的地区、旗帜和别名。下文说明如何扩展词典和覆盖推断。
 
 现有 `regions` 是扩展配置，不是识别白名单。旧 YAML 即使仅列出日本、美国、韩国，其他内置地区仍然有效：
 

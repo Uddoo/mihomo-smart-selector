@@ -32,17 +32,8 @@ Controller 地址、密钥与超时也可在「偏好设置 → Mihomo 连接」
 
 ## 内置 AI 服务模板
 
-扫描与持续监控均可选择以下模板，无需填写 AI 服务密钥，也不会发送模型生成请求：
-
-| 服务（模板 ID） | 探测入口 | 预期状态 | 组名推荐示例 |
-| --- | --- | --- | --- |
-| ChatGPT（`chatgpt`） | `https://chatgpt.com/cdn-cgi/trace` | 200 | ChatGPT、AI服务 |
-| Claude（`claude`） | `https://claude.ai/favicon.ico` | 200 | Claude、Anthropic、Claude AI |
-| Claude API（`claude-api`） | `https://api.anthropic.com/v1/models` | 401 | Claude API、Anthropic API、Claude Code |
-| Gemini（`gemini`） | `https://gemini.google.com/` | 200 | Gemini、Google Gemini |
-| Google AI Studio（`aistudio`） | `https://generativelanguage.googleapis.com/$discovery/rest?version=v1beta` | 200 | AI Studio、Google AI Studio、Gemini API |
-| DeepSeek（`deepseek`） | `https://www.deepseek.com/favicon.ico` | 200 | DeepSeek、深度求索 |
-| Mistral AI（`mistral`） | `https://mistral.ai/favicon.ico` | 200 | Mistral、Mistral AI、Le Chat |
+在扫描或监控的服务下拉框中选择内置模板。扫描预检会显示本次使用的探测目标，无需配置 AI 服务密钥。
+需要核对模板 ID、地址或预期状态时，可查阅[内置模板定义](../internal/config/profiles.go)。
 
 组名匹配忽略大小写、空格、emoji 和标点；任意名称的 Selector 也可手动选择并保存绑定。
 “AI服务”继续推荐 ChatGPT，“谷歌服务”继续推荐通用 Google 模板，不覆盖已有绑定。
@@ -134,6 +125,18 @@ API 不返回 Controller 密钥，也不提供修改连接或监听权限的入�
   `profile_id` 为空字符串表示移除该组绑定，失效绑定也可移除。
 - `POST /api/v1/scans/preflight` 和 `POST /api/v1/scans`：可传 `profile_id`。
   不传时按上述优先级解析；显式传入不存在的 ID 会报错，不会静默回退。
+
+脚本可以先向 `/api/v1/scans/preflight` 发送下面的 JSON 核对候选，再将同一请求体提交给 `/api/v1/scans`。请换成自己的策略组和 Provider 名称。
+
+```json
+{
+  "target_group": "🤖 ChatGPT",
+  "profile_id": "chatgpt",
+  "regions": ["JP", "KR"],
+  "providers": ["provider-a"],
+  "mode": "stable"
+}
+```
 
 这些 API 沿用应用现有的认证和网络访问限制。自定义模板通过本地配置管理。
 
