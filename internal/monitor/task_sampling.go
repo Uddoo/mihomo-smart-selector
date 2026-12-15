@@ -38,18 +38,24 @@ func (m *TaskRuntime) refresh(ctx context.Context, plan model.MonitorPlan, now t
 	m.dataVersion++
 	m.refreshAt = now.Add(30 * time.Second)
 	m.observedAt = now
+	if m.current != current {
+		m.failoverMessage = ""
+	}
 	m.current = current
 	m.catalog = map[string]bool{}
 	if err != nil {
+		m.setFollowed(nil)
 		m.issue = err.Error()
 		m.owner.budget.set(plan.TaskID, 0, false)
 		return
 	}
 	if probe.ProfileHash(p) != plan.ProfileHash {
+		m.setFollowed(nil)
 		m.issue = "服务探测配置已变化，请重新保存监控，开始新的评分记录"
 		m.owner.budget.set(plan.TaskID, 0, false)
 		return
 	}
+	m.setFollowed(currentOutsidePlan(plan, nodes, current))
 	m.profile = p
 	m.owner.budget.set(plan.TaskID, requestBudget(len(plan.Nodes), len(p.Probes)), plan.Enabled)
 	m.issue = ""
@@ -105,6 +111,15 @@ func (m *TaskRuntime) step(ctx context.Context, now time.Time) {
 		kind = "baseline"
 		slot = k
 		break
+	}
+	temporary := false
+	if chosen == nil {
+		if kind = m.followedDue(now); kind != "" {
+			chosen = m.followed
+			temporary = true
+			slot = now.Unix() / 30
+			m.slots[chosen.ID+"/"+kind] = slot
+		}
 	}
 	if chosen == nil {
 		for _, n := range p.Nodes {
@@ -171,7 +186,17 @@ func (m *TaskRuntime) step(ctx context.Context, now time.Time) {
 			event.Message = "HTTPS 探测成功；长连接未验证"
 		}
 	}
-	added, err := m.store.RecordMonitor(child, p.ID, sample, state, event)
+	// Temporary checks have no baseline series. Keep transitions in the plan
+	// event log without creating legacy samples or affecting candidate scores.
+	added := true
+	var err error
+	if temporary {
+		if event != nil {
+			err = m.store.RecordFollowEvent(child, p.ID, *event)
+		}
+	} else {
+		added, err = m.store.RecordMonitor(child, p.ID, sample, state, event)
+	}
 	if err != nil {
 		if child.Err() != nil {
 			return

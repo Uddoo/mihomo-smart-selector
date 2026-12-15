@@ -18,6 +18,7 @@ export interface MonitorPlan {
   revision: number
   enabled: boolean
   auto_switch: boolean
+  follow_current?: boolean
   failover_tolerance_pp?: number
   group: string
   profile_id: string
@@ -123,6 +124,7 @@ export interface IPIntelligence {
   error?: string
 }
 export interface MonitorOverview {
+  followed?: MonitorRow
   sample_series_id?: string
   plan: MonitorPlan | null
   current: string

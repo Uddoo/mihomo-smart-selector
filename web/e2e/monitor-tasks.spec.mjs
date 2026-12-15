@@ -144,6 +144,35 @@ test.describe.serial('real multi-task monitoring', () => {
     await expect(page.locator('.monitor-page')).toContainText(names[1])
   })
 
+  test('follow outside the list without editing backups or enabling failover', async ({page,request}) => {
+    const group = names[0]
+    const task = (await list(request)).find(t => t.plan.group === group)
+    const url = '/api/v1/monitor/tasks/' + task.plan.task_id
+    const saved = await body(await request.put(url, {data: {
+      revision: task.plan.revision, enabled: true, auto_switch: false,
+      group, profile_id: 'chatgpt', nodes: ['JP-Tokyo-01'],
+    }}))
+    expect(saved.follow_current).toBe(true)
+    await page.goto('/#/monitor')
+    await choose(page,group)
+    await expect(page.getByText('临时跟随 · 不计入候选名单')).toBeVisible({timeout:15000})
+    await page.getByRole('tab',{name:'监控设置',exact:true}).click()
+    const follow = page.getByRole('switch',{name:'跟随当前节点',exact:true})
+    await expect(follow).toHaveAttribute('aria-checked','true')
+    await follow.click()
+    await expect(follow).toHaveAttribute('aria-checked','false')
+    await page.reload()
+    await choose(page,group)
+    await expect(page.getByText('当前节点未受监控，无法触发自动切换。')).toBeVisible({timeout:15000})
+    await page.getByRole('button',{name:'开启跟随'}).click()
+    await expect(page.getByText('临时跟随 · 不计入候选名单')).toBeVisible({timeout:15000})
+    const {plan} = await body(await request.get(url))
+    expect(plan.follow_current).toBe(true)
+    expect(plan.auto_switch).toBe(false)
+    expect(plan.nodes).toEqual(saved.nodes)
+    expect(plan.id).toBe(saved.id)
+  })
+
   test('desktop and mobile views retain navigation, capacity and console health', async ({page,request},info) => {
     await reset(request);await page.goto('/#/monitor');await choose(page,names[0])
     await expect(page).toHaveTitle('Mihomo Smart Selector')

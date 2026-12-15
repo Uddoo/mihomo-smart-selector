@@ -109,7 +109,9 @@ export function useMonitorTaskView(props: MonitorTaskViewProps, emit: Emit) {
     editing = ref(props.viewState.editing),
     initialized = ref(false)
   const plan = computed(() => props.task.plan)
-  const current = computed(() => data.value?.rows.find((n) => n.name === data.value?.current))
+  const current = computed(
+    () => data.value?.followed ?? data.value?.rows.find((n) => n.name === data.value?.current),
+  )
   const runLabel = computed(() =>
     !plan.value
       ? '尚未启用'
@@ -179,6 +181,29 @@ export function useMonitorTaskView(props: MonitorTaskViewProps, emit: Emit) {
       await refresh()
     } catch (e) {
       failure.value = e instanceof Error ? e.message : '操作失败'
+    } finally {
+      busy.value = false
+    }
+  }
+  async function toggleFollow() {
+    const p = plan.value
+    if (!p || busy.value) return
+    busy.value = true
+    message.value = ''
+    failure.value = ''
+    try {
+      const result = await api<MonitorPlan>(base, {
+        method: 'PUT',
+        body: JSON.stringify({
+          revision: p.revision,
+          enabled: p.enabled,
+          follow_current: !p.follow_current,
+        }),
+      })
+      emit('saved', result)
+      await refresh()
+    } catch (e) {
+      failure.value = e instanceof Error ? e.message : '设置失败'
     } finally {
       busy.value = false
     }
@@ -271,6 +296,7 @@ export function useMonitorTaskView(props: MonitorTaskViewProps, emit: Emit) {
     saved,
     toggle,
     toggleAuto,
+    toggleFollow,
     retest,
     cancelEdit,
     selectedRows,

@@ -14,7 +14,7 @@ import (
 )
 
 func TestAutomaticSwitchAuditCooldownMembershipAndUnresolved(t *testing.T) {
-	for _, scenario := range []string{"confirmed", "disk", "changed-current", "identity", "unresolved", "cooldown", "strict", "disabled"} {
+	for _, scenario := range []string{"confirmed", "disk", "changed-current", "source-identity", "identity", "unresolved", "cooldown", "strict", "disabled"} {
 		t.Run(scenario, func(t *testing.T) {
 			ctx := context.Background()
 			cfg := config.Defaults()
@@ -30,8 +30,11 @@ func TestAutomaticSwitchAuditCooldownMembershipAndUnresolved(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			var target model.MonitorNode
+			var origin, target model.MonitorNode
 			for _, n := range nodes {
+				if n.Name == "old" {
+					origin = n
+				}
 				if n.Name == "new" {
 					target = n
 				}
@@ -51,6 +54,10 @@ func TestAutomaticSwitchAuditCooldownMembershipAndUnresolved(t *testing.T) {
 				g := f.proxies["g"]
 				g.Now = "manual"
 				f.proxies["g"] = g
+			case "source-identity":
+				n := f.proxies["old"]
+				n.Type = "Trojan"
+				f.proxies["old"] = n
 			case "identity":
 				n := f.proxies["new"]
 				n.Type = "Trojan"
@@ -73,7 +80,7 @@ func TestAutomaticSwitchAuditCooldownMembershipAndUnresolved(t *testing.T) {
 			case "disabled":
 				p.AutoSwitch = false
 			}
-			event, err := m.MonitorSwitch(ctx, p, "old", target, "automatic-request")
+			event, err := m.MonitorSwitch(ctx, p, origin, target, "automatic-request")
 			if scenario != "confirmed" {
 				if err == nil || f.selected != "" {
 					t.Fatalf("unsafe automatic switch: %+v %v", event, err)
@@ -83,11 +90,11 @@ func TestAutomaticSwitchAuditCooldownMembershipAndUnresolved(t *testing.T) {
 			if err != nil || event.Status != "confirmed" || !event.AuditPersisted || event.ScanID != "monitor:p" || f.selected != "new" {
 				t.Fatalf("switch failed: %+v %v", event, err)
 			}
-			again, err := m.MonitorSwitch(ctx, p, "old", target, "automatic-request")
+			again, err := m.MonitorSwitch(ctx, p, origin, target, "automatic-request")
 			if err != nil || again.ID != event.ID {
 				t.Fatalf("idempotent retry: %+v %v", again, err)
 			}
-			if _, err = m.MonitorSwitch(ctx, p, "new", nodes[0], "second"); err == nil {
+			if _, err = m.MonitorSwitch(ctx, p, target, origin, "second"); err == nil {
 				t.Fatal("cooldown not persistent")
 			}
 		})
@@ -108,20 +115,23 @@ func TestAutomaticSwitchUnknownReadbackBlocksAnotherAttempt(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var target model.MonitorNode
+	var origin, target model.MonitorNode
 	for _, n := range nodes {
+		if n.Name == "old" {
+			origin = n
+		}
 		if n.Name == "new" {
 			target = n
 		}
 	}
 	p := model.MonitorPlan{ID: "p", Enabled: true, AutoSwitch: true, Group: "g", ProfileID: "chatgpt", ProfileHash: MonitorProfileHash(profile), Nodes: nodes}
 	f.afterPut = func() { f.readFails = true }
-	event, err := m.MonitorSwitch(ctx, p, "old", target, "first")
+	event, err := m.MonitorSwitch(ctx, p, origin, target, "first")
 	if err != nil || event.Status != "unknown" || !event.AuditPersisted {
 		t.Fatal(event, err)
 	}
 	f.readFails = false
-	if _, err = m.MonitorSwitch(ctx, p, "old", target, "second"); err == nil || f.calls != 1 {
+	if _, err = m.MonitorSwitch(ctx, p, origin, target, "second"); err == nil || f.calls != 1 {
 		t.Fatal("unknown outcome replayed", err, f.calls)
 	}
 	if _, err = m.ReconcileSwitch(ctx, event.ID); err != nil {
@@ -147,8 +157,11 @@ func TestAutomaticSwitchCooldownUnresolvedAndReplayAreGroupScoped(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	var target model.MonitorNode
+	var origin, target model.MonitorNode
 	for _, n := range nodes {
+		if n.Name == "old" {
+			origin = n
+		}
 		if n.Name == "new" {
 			target = n
 		}
@@ -159,11 +172,11 @@ func TestAutomaticSwitchCooldownUnresolvedAndReplayAreGroupScoped(t *testing.T) 
 		}
 	}
 	b := model.MonitorPlan{TaskID: "task-b", ID: "plan-b", Group: "B", ProfileID: "chatgpt", ProfileHash: MonitorProfileHash(profile), Enabled: true, AutoSwitch: true, Nodes: nodes}
-	event, err := m.MonitorSwitch(ctx, b, "old", target, "group-b-switch")
+	event, err := m.MonitorSwitch(ctx, b, origin, target, "group-b-switch")
 	if err != nil || event.Status != "confirmed" || event.Group != "B" || event.ScanID != "monitor:plan-b" {
 		t.Fatal("group A blocked B", event, err)
 	}
-	replay, err := m.MonitorSwitch(ctx, b, "old", target, "group-b-switch")
+	replay, err := m.MonitorSwitch(ctx, b, origin, target, "group-b-switch")
 	if err != nil || replay.ID != event.ID {
 		t.Fatal("replay changed audit", replay, err)
 	}
@@ -171,10 +184,10 @@ func TestAutomaticSwitchCooldownUnresolvedAndReplayAreGroupScoped(t *testing.T) 
 	a.TaskID = "task-a"
 	a.ID = "plan-a"
 	a.Group = "A"
-	if _, err = m.MonitorSwitch(ctx, a, "old", target, "group-b-switch"); err == nil {
+	if _, err = m.MonitorSwitch(ctx, a, origin, target, "group-b-switch"); err == nil {
 		t.Fatal("request replay crossed groups")
 	}
-	if _, err = m.MonitorSwitch(ctx, a, "old", target, "group-a-switch"); err == nil {
+	if _, err = m.MonitorSwitch(ctx, a, origin, target, "group-a-switch"); err == nil {
 		t.Fatal("unresolved group A allowed another switch")
 	}
 }

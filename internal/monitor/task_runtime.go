@@ -30,6 +30,7 @@ type TaskRuntime struct {
 	profile            config.ProbeProfile
 	catalog            map[string]bool
 	current, issue     string
+	followed           *model.MonitorNode
 	failoverMessage    string
 	failoverAt         time.Time
 	correlationAt      time.Time

@@ -71,7 +71,7 @@ func TestFailoverWithoutFreshAlternativeSkipsBaselineQueries(t *testing.T) {
 			for cycle := 0; cycle < 2; cycle++ {
 				*now = now.Add(31 * time.Second)
 				m.refresh(ctx, *plan, *now)
-				m.states[plan.Nodes[0].ID] = model.MonitorState{Status: "unavailable", Failures: 2, LastAt: *now}
+				m.states[plan.Nodes[0].ID] = model.MonitorState{Status: "unavailable", Failures: 2, PreviousFailureAt: now.Add(-time.Second), LastAt: *now}
 				for i, n := range plan.Nodes[1:] {
 					if tc.name == "stale" {
 						state := model.MonitorState{Status: "healthy", LastAt: *now, LastSuccess: *now}

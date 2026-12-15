@@ -72,12 +72,12 @@ func (s *parallelSource) MonitorDelay(ctx context.Context, node model.MonitorNod
 	}
 	return 100, nil
 }
-func (s *parallelSource) MonitorSwitch(_ context.Context, p model.MonitorPlan, previous string, node model.MonitorNode, _ string) (model.SwitchEvent, error) {
+func (s *parallelSource) MonitorSwitch(_ context.Context, p model.MonitorPlan, previous model.MonitorNode, node model.MonitorNode, _ string) (model.SwitchEvent, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.switches[p.Group] = node.Name
 	s.current[p.Group] = node.Name
-	return model.SwitchEvent{Status: "confirmed", AuditPersisted: true, Group: p.Group, Previous: previous, Selected: node.Name}, nil
+	return model.SwitchEvent{Status: "confirmed", AuditPersisted: true, Group: p.Group, Previous: previous.Name, Selected: node.Name}, nil
 }
 
 func parallelFixture(t *testing.T, groups ...string) (*Manager, *history.Store, *parallelSource, map[string]*model.MonitorPlan, *atomic.Int64) {
@@ -287,6 +287,7 @@ func seedFailedCurrent(t *testing.T, m *Manager, store *history.Store, plan *mod
 		if i == 0 {
 			state.Status = "unavailable"
 			state.Failures = 2
+			state.PreviousFailureAt = state.LastAt.Add(-time.Second)
 			outcome = "failure"
 		}
 		for slot := int64(0); slot < 3; slot++ {

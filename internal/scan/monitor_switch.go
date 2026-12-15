@@ -13,7 +13,8 @@ import (
 
 // Same mutex and audit store as manual selection. Only a fresh, expected
 // Selector membership can be changed; pending/unknown outcomes block retries.
-func (m *Manager) MonitorSwitch(ctx context.Context, p model.MonitorPlan, expected string, node model.MonitorNode, key string) (model.SwitchEvent, error) {
+func (m *Manager) MonitorSwitch(ctx context.Context, p model.MonitorPlan, origin, node model.MonitorNode, key string) (model.SwitchEvent, error) {
+	expected := origin.Name
 	var empty model.SwitchEvent
 	if !m.settingsMu.TryLock() {
 		return empty, fmt.Errorf("手动操作正在进行，自动切换稍后重试")
@@ -70,13 +71,16 @@ func (m *Manager) MonitorSwitch(ctx context.Context, p model.MonitorPlan, expect
 	if err != nil {
 		return empty, err
 	}
-	present := false
+	sourceCount, targetCount := 0, 0
 	for _, n := range nodes {
+		if n.Name == expected && model.SameMonitorNode(n, origin) {
+			sourceCount++
+		}
 		if model.SameMonitorNode(n, node) {
-			present = true
+			targetCount++
 		}
 	}
-	if !present || current != expected {
+	if sourceCount != 1 || targetCount != 1 || current != expected {
 		return empty, fmt.Errorf("节点身份或当前选择已变化，已取消本次自动切换")
 	}
 	// Read immediately before durable intent; external Controller clients do

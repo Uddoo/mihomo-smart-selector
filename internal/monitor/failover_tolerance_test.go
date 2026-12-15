@@ -19,6 +19,7 @@ func TestFailoverToleranceRanksLatencyWithinOneFixedBand(t *testing.T) {
 	failed := row("current", 1, 1)
 	failed.State.Status = "unavailable"
 	failed.State.Failures = 2
+	failed.State.PreviousFailureAt = failed.State.LastAt.Add(-time.Second)
 	rows := []model.MonitorRow{failed, row("slow", .999, 1800), row("fast", .995, 220), row("boundary", .989, 350), row("fallback", .98, 50), row("fallback-faster", .97, 10)}
 	for _, tt := range []struct {
 		tolerance float64
@@ -113,6 +114,7 @@ func TestFailoverToleranceRetestsFastCandidateAndFallsBack(t *testing.T) {
 				if i == 0 {
 					state.Status = "unavailable"
 					state.Failures = 2
+					state.PreviousFailureAt = state.LastAt.Add(-time.Second)
 				}
 				for slot := 0; slot < 100; slot++ {
 					outcome, delay := "success", 1800
