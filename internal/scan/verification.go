@@ -2,6 +2,7 @@ package scan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -15,61 +16,116 @@ import (
 	"github.com/Uddoo/mihomo-smart-selector/internal/model"
 )
 
-func (m *Manager) verifyEgress(ctx context.Context, scan model.Scan, candidates []candidate, results []model.NodeResult) (warning *model.ScanWarning) {
-	if len(results) == 0 {
+func (m *Manager) verifyEgress(ctx context.Context, scan model.Scan, candidates []candidate, results []model.NodeResult) *model.ScanWarning {
+	scan.Request.VerifyAllEgress = true
+	return m.verifyScanEgress(ctx, scan, candidates, results, "", config.ProbeProfile{}, nil)
+}
+
+func egressScope(req model.ScanRequest, profile config.ProbeProfile, current string, minRate float64, results []model.NodeResult) []*model.NodeResult {
+	all := req.Mode != "stable" || profile.RequireRegion || req.VerifyAllEgress
+	explicit := make(map[string]bool, len(req.Nodes))
+	for _, name := range req.Nodes {
+		explicit[name] = true
+	}
+	pending := make([]*model.NodeResult, 0, len(results))
+	for i := range results {
+		r := &results[i]
+		r.VerifiedRegion, r.EgressEvidenceSource = "", ""
+		if !all && r.Name != current && !explicit[r.Name] && !successfulRefinement(r, minRate) {
+			r.EgressError = "未进入本轮出口验证范围"
+			continue
+		}
+		r.EgressError = probeSelectionMessage("probe_selector_unconfirmed")
+		pending = append(pending, r)
+	}
+	return pending
+}
+
+func successfulRefinement(r *model.NodeResult, minRate float64) bool {
+	if r.Stage != "refined" || r.SuccessRate < minRate || r.SuccessRate <= 0 {
+		return false
+	}
+	// Staged probes append refinement samples after screening.
+	for _, sample := range r.Samples[max(0, len(r.Samples)-r.RefinementSamples):] {
+		if sample.Error == "" && sample.DelayMS > 0 {
+			return true
+		}
+	}
+	return false
+}
+
+func (m *Manager) verifyScanEgress(ctx context.Context, scan model.Scan, candidates []candidate, results []model.NodeResult, current string, profile config.ProbeProfile, progress func(done, total int)) (warning *model.ScanWarning) {
+	cfg := m.currentConfig()
+	pending := egressScope(scan.Request, profile, current, cfg.Scanner.MinSuccessRate, results)
+	if progress == nil {
+		progress = func(int, int) {}
+	}
+	next := 0
+	defer func() {
+		if errors.Is(context.Cause(ctx), errEarlySelection) {
+			for _, r := range pending[next:] {
+				r.EgressError = "已按手动选择结束可选出口验证"
+			}
+		}
+	}()
+	if len(pending) == 0 || ctx.Err() != nil {
+		progress(0, 0)
 		return nil
 	}
-	for i := range results {
-		results[i].VerifiedRegion = ""
-		results[i].EgressEvidenceSource = ""
-		results[i].EgressError = probeSelectionMessage("probe_selector_unconfirmed")
-	}
-	verification := m.currentConfig().EgressVerification
+	verification := cfg.EgressVerification
 	proxyURL, err := url.Parse(verification.ProxyURL)
 	if err != nil {
-		for i := range results {
-			results[i].EgressError = "configured probe listener URL is invalid"
+		for _, r := range pending {
+			r.EgressError = "configured probe listener URL is invalid"
 		}
+		progress(0, 0)
 		return nil
 	}
-	session, code := m.beginEgressProbeSelector(ctx, verification.SelectorGroup)
-	if code != "" {
-		for i := range results {
-			results[i].EgressError = probeSelectionMessage(code)
-		}
-		return nil
-	}
-	defer func() { warning = session.restore("egress") }()
 	source := egressSourcePrimary
 	var isolated *isolatedEgressCandidates
 	if m.egressClient != nil {
 		source = egressSourceIsolated
 		isolated = newIsolatedEgressCandidates(scan.Request.TargetGroup, candidates)
 	}
+	session, pending, code := m.preflightEgress(ctx, verification.SelectorGroup, isolated, pending)
+	if code != "" {
+		for _, r := range pending {
+			r.EgressError = probeSelectionMessage(code)
+		}
+		progress(0, 0)
+		return nil
+	}
+	progress(0, len(pending))
+	if ctx.Err() != nil {
+		return nil
+	}
+	if len(pending) == 0 {
+		return &model.ScanWarning{Code: "egress_no_match", Phase: "egress", Group: verification.SelectorGroup, Message: "独立探测核心没有匹配的候选节点，已跳过出口验证"}
+	}
+	defer func() { warning = session.restore("egress") }()
 	httpClient := &http.Client{
-		Timeout: time.Duration(m.currentConfig().Scanner.TimeoutMS+1000) * time.Millisecond,
+		Timeout: time.Duration(cfg.Scanner.TimeoutMS+1000) * time.Millisecond,
 		Transport: &http.Transport{
 			DisableKeepAlives: true, Proxy: http.ProxyURL(proxyURL),
-			DialContext: (&net.Dialer{Timeout: time.Duration(m.currentConfig().Scanner.TimeoutMS) * time.Millisecond}).DialContext,
+			DialContext: (&net.Dialer{Timeout: time.Duration(cfg.Scanner.TimeoutMS) * time.Millisecond}).DialContext,
 		},
 	}
 	defer httpClient.CloseIdleConnections()
-	for i := range results {
-		result := &results[i]
-		if ctx.Err() != nil {
-			return nil
-		}
+	verifyOne := func(result *model.NodeResult) bool {
 		if code := session.selectCandidateWith(ctx, result.Name, isolated); code != "" {
+			if errors.Is(context.Cause(ctx), errEarlySelection) {
+				return false
+			}
 			result.EgressError = probeSelectionMessage(code)
 			if code == "candidate_not_in_probe_selector" || code == "egress_identity_unconfirmed" {
-				continue
+				return true
 			}
-			return nil
+			return false
 		}
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, verification.TraceURL, nil)
 		if err != nil {
 			result.EgressError = "could not create egress probe request"
-			continue
+			return true
 		}
 		response, requestErr := httpClient.Do(request)
 		var body []byte
@@ -94,19 +150,22 @@ func (m *Manager) verifyEgress(ctx context.Context, scan model.Scan, candidates 
 			postCheck = nil
 		}
 		if code := session.confirmCandidateWith(ctx, result.Name, postCheck); code != "" {
+			if errors.Is(context.Cause(ctx), errEarlySelection) {
+				return false
+			}
 			result.EgressError = probeSelectionMessage(code)
 			if code == "egress_identity_unconfirmed" {
-				continue
+				return true
 			}
-			return nil
+			return false
 		}
 		if requestErr != nil {
 			result.EgressError = "egress trace request failed"
-			continue
+			return true
 		}
 		if readErr != nil || response.StatusCode != http.StatusOK {
 			result.EgressError = "egress trace response was not usable"
-			continue
+			return true
 		}
 		if region == "" {
 			result.EgressError = "egress trace did not include a country code"
@@ -115,6 +174,18 @@ func (m *Manager) verifyEgress(ctx context.Context, scan model.Scan, candidates 
 		}
 		copy := *result
 		m.publish(scan.ID, Event{Kind: "egress-verified", Message: "egress verification completed: " + result.Name, At: time.Now().UTC(), Result: &copy})
+		return true
+	}
+	for next < len(pending) && ctx.Err() == nil {
+		keepGoing := verifyOne(pending[next])
+		if ctx.Err() != nil && pending[next].VerifiedRegion == "" {
+			return nil
+		}
+		next++
+		progress(next, len(pending))
+		if !keepGoing {
+			break
+		}
 	}
 	return nil
 }
@@ -164,6 +235,7 @@ func (m *Manager) verifyStrict(ctx context.Context, profile config.ProbeProfile,
 	client := &http.Client{Timeout: time.Duration(m.currentConfig().Scanner.TimeoutMS+1000) * time.Millisecond, Transport: transport}
 	defer transport.CloseIdleConnections()
 	for i := range results {
+		m.postProgress(scanID, "strict", i, len(results))
 		result := &results[i]
 		if ctx.Err() != nil {
 			return nil
@@ -197,6 +269,7 @@ func (m *Manager) verifyStrict(ctx context.Context, profile config.ProbeProfile,
 		copy := *result
 		m.publish(scanID, Event{Kind: "strict-verified", Message: "strict service verification completed: " + result.Name, At: time.Now().UTC(), Result: &copy})
 	}
+	m.postProgress(scanID, "strict", len(results), len(results))
 	return nil
 }
 

@@ -14,12 +14,13 @@ const (
 )
 
 type ScanRequest struct {
-	Nodes       []string `json:"nodes,omitempty"`
-	TargetGroup string   `json:"target_group"`
-	ProfileID   string   `json:"profile_id,omitempty"`
-	Regions     []string `json:"regions"`
-	Providers   []string `json:"providers"`
-	Mode        string   `json:"mode"`
+	VerifyAllEgress bool     `json:"verify_all_egress,omitempty"`
+	Nodes           []string `json:"nodes,omitempty"`
+	TargetGroup     string   `json:"target_group"`
+	ProfileID       string   `json:"profile_id,omitempty"`
+	Regions         []string `json:"regions"`
+	Providers       []string `json:"providers"`
+	Mode            string   `json:"mode"`
 }
 
 type ServiceBinding struct {
@@ -87,6 +88,9 @@ type ProbeProfileSummary struct {
 }
 
 type ScanProgress struct {
+	StageCompleted            int    `json:"stage_completed"`
+	StageTotal                int    `json:"stage_total"`
+	SelectionReady            bool   `json:"selection_ready"`
 	Stage                     string `json:"stage,omitempty"`
 	Completed                 int    `json:"completed"`
 	Total                     int    `json:"total"`

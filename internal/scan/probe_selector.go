@@ -13,12 +13,13 @@ import (
 // Track only the last confirmed selection and the last attempted write so
 // cleanup does not knowingly overwrite a different client's selection.
 type probeSelectorSession struct {
-	manager     *Manager
-	client      mihomo.Client
-	group       string
-	previous    string
-	expected    string
-	lastAttempt string
+	manager          *Manager
+	client           mihomo.Client
+	group            string
+	previous         string
+	expected         string
+	lastAttempt      string
+	writeUnconfirmed bool
 }
 
 func (m *Manager) readProbeSelector(ctx context.Context, name string) (mihomo.Proxy, string) {
@@ -76,13 +77,22 @@ func (s *probeSelectorSession) selectCandidateWith(ctx context.Context, name str
 	if !contains(group.All, name) {
 		return "candidate_not_in_probe_selector"
 	}
-	s.lastAttempt = name // A failed response may still have applied the write.
-	if err := s.client.Select(ctx, s.group, name); err != nil {
+	if ctx.Err() != nil {
+		return "probe_selector_unconfirmed"
+	}
+	// A cancelled PUT can take effect after cleanup. Finish this one write
+	// and its readback independently, without starting another probe.
+	writeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+	defer cancel()
+	s.lastAttempt = name
+	s.writeUnconfirmed = true
+	if err := s.client.Select(writeCtx, s.group, name); err != nil {
 		return "probe_selector_switch_failed"
 	}
-	if code := s.confirmCandidate(ctx, name); code != "" {
+	if code := s.confirmCandidate(writeCtx, name); code != "" {
 		return code
 	}
+	s.writeUnconfirmed = false
 	s.expected = name
 	return ""
 }
@@ -119,7 +129,12 @@ func (s *probeSelectorSession) restore(phase string) *model.ScanWarning {
 	if code != "" {
 		return unconfirmed()
 	}
+	// An unseen write may still arrive, even if the original node is visible.
+	unseen := s.writeUnconfirmed && group.Now != s.lastAttempt && s.lastAttempt != s.previous
 	if group.Now == s.previous {
+		if unseen {
+			return unconfirmed()
+		}
 		return nil
 	}
 	if group.Now != s.expected && group.Now != s.lastAttempt {
@@ -139,6 +154,9 @@ func (s *probeSelectorSession) restore(phase string) *model.ScanWarning {
 			return warning("probe_restore_failed", "恢复探测组请求失败，请到 Controller 核对当前选择。")
 		}
 		return warning("probe_restore_failed", "未能恢复探测组，请到 Controller 核对当前选择。")
+	}
+	if unseen {
+		return unconfirmed()
 	}
 	return nil
 }

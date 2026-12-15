@@ -54,8 +54,8 @@ export function useNodeSelection(options: SelectionOptions) {
   watch(
     pendingChoice,
     (value) => {
-      if (value) choiceDialog.value?.showModal()
-      else choiceDialog.value?.close()
+      if (!value) choiceDialog.value?.close()
+      else if (!choiceDialog.value?.open) choiceDialog.value?.showModal()
     },
     { flush: 'post' },
   )
@@ -64,7 +64,8 @@ export function useNodeSelection(options: SelectionOptions) {
     if (scan.value?.status === 'failed') return '扫描失败，请重新扫描后选择'
     if (scan.value?.status === 'interrupted') return '扫描已中断，请重新扫描后选择'
     if (scan.value?.status === 'cancelled') return '扫描已停止，请重新扫描后选择'
-    if (starting.value || scan.value?.status !== 'complete') return '扫描完成后可选择'
+    const ready = scan.value?.status === 'running' && scan.value.progress.selection_ready
+    if (starting.value || (!ready && scan.value?.status !== 'complete')) return '等待扫描结果可选'
     if (loading.value || !discoveryValid.value) return '请先刷新并连接 Controller'
     if (!current.value) return '扫描目标策略组已失效'
     if (
@@ -84,6 +85,14 @@ export function useNodeSelection(options: SelectionOptions) {
     return ''
   }
 
+  watch(scan, (value, previous) => {
+    const pending = pendingChoice.value
+    if (!pending || switching.value) return
+    pendingChoice.value =
+      value?.id === previous?.id
+        ? (value?.results?.find((row) => row.name === pending.name) ?? null)
+        : null
+  })
   function choose(result = candidate.value) {
     if (!result || selectionReason(result)) return
     focusedName.value = result.name
@@ -91,7 +100,7 @@ export function useNodeSelection(options: SelectionOptions) {
   }
 
   async function confirmChoice() {
-    const result = pendingChoice.value
+    const result = scan.value?.results?.find((row) => row.name === pendingChoice.value?.name)
     if (!result || !scan.value || selectionReason(result)) return
     switching.value = true
     failure.value = ''
@@ -121,9 +130,9 @@ export function useNodeSelection(options: SelectionOptions) {
         error instanceof Error
           ? error.message + '；请检查选择历史，重试会沿用同一次请求。'
           : '响应未确认，请核对选择历史'
-      await refresh()
       pendingChoice.value = null
     } finally {
+      await refresh()
       switching.value = false
     }
   }

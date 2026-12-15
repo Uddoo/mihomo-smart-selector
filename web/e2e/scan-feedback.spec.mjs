@@ -26,7 +26,7 @@ async function seedScan(request) {
   return value
 }
 async function controlledScan(page, seed) {
-  const state = {scan: {...seed, id: 'feedback-fixture', status: 'running', completed_at: undefined, progress: {...seed.progress, stage: 'screening', completed: 2, total: 10, succeeded: 2, failed: 0, current_batch: 1, total_batches: 2, elapsed_seconds: 12, estimated_remaining_seconds: 48, stop_after_current_batch: false}, results: seed.results.slice(0, 2)}}
+  const state = {scan: {...seed, id: 'feedback-fixture', status: 'running', completed_at: undefined, progress: {...seed.progress, stage: 'screening', stage_completed: 0, stage_total: 0, completed: 2, total: 10, succeeded: 2, failed: 0, current_batch: 1, total_batches: 2, elapsed_seconds: 12, estimated_remaining_seconds: 48, stop_after_current_batch: false}, results: seed.results.slice(0, 2)}}
   await page.route('**/api/v1/scans', route => route.request().method() === 'GET' ? route.fulfill({json: [state.scan]}) : route.fallback())
   await page.route('**/api/v1/scans/feedback-fixture', route => route.fulfill({json: state.scan}))
   await page.route('**/api/v1/scans/feedback-fixture/events', route => route.fulfill({contentType: 'text/event-stream', body: ': fixture\n\n'}))
@@ -121,7 +121,7 @@ test('stop feedback survives snapshots, retries failures and allows escalation b
   await expect(feedback(page).getByText('将在本批结束后停止', {exact: true})).toBeVisible()
   state.scan = {...state.scan, progress: {...state.scan.progress, completed: 3, elapsed_seconds: 16}}
   await state.refresh()
-  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30')
+  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '24')
   await expect(batch()).toBeDisabled()
   await expect(immediate()).toBeEnabled()
   await immediate().click()
@@ -135,7 +135,7 @@ test('stop feedback survives snapshots, retries failures and allows escalation b
   await state.refresh()
   await expect(feedback(page).getByText('扫描已停止', {exact: true})).toBeVisible()
   await expect(feedback(page).locator('.feedback-count')).toContainText(String(count))
-  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '30')
+  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '24')
   await expect(feedback(page).getByRole('button')).toHaveCount(0)
   expect(calls).toEqual([{after_current_batch: true}, {after_current_batch: true}, {after_current_batch: false}])
   await capture(page, 'scan-cancelled')
@@ -147,7 +147,7 @@ test('application-owned scan survives catalog and history navigation without res
   const state = await controlledScan(page, await seedScan(request))
   const mutations = []
   page.on('request', request => {
-    if (request.method() === 'POST' && /\/api\/v1\/scans(?:\/|$)/.test(request.url())) {
+    if (request.method() === 'POST' && /\/api\/v1\/scans(?:\/|$)/.test(request.url()) && !request.url().endsWith('/scans/preflight')) {
       mutations.push(request.url())
     }
   })
@@ -187,7 +187,7 @@ test('scan feedback handles empty snapshots, refinement, start failure and bilin
   await state.refresh()
   await expect(feedback(page).locator('.feedback-count')).toHaveText('0 个节点')
   await expect(page.locator('.ranking, .compare, .ranking-tools, .result-view-controls')).toHaveCount(0)
-  await expect(feedback(page).getByRole('progressbar')).not.toHaveAttribute('aria-valuenow')
+  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '16')
   state.scan = {...state.scan, results: [], progress: {...state.scan.progress, stage: 'refining', completed: 4, total: 8, stop_after_current_batch: true}}
   await state.refresh()
   await expect(feedback(page).getByText('将在本批结束后停止', {exact: true})).toBeVisible()
@@ -197,7 +197,7 @@ test('scan feedback handles empty snapshots, refinement, start failure and bilin
   state.scan = {...state.scan, progress: {...state.scan.progress, stop_after_current_batch: false}}
   await state.refresh()
   await expect(feedback(page).getByText('复测进行中', {exact: true})).toBeVisible()
-  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
   await capture(page, 'scan-refining')
   await page.setViewportSize({width: 390, height: 844})
   await page.emulateMedia({reducedMotion: 'reduce'})
@@ -209,7 +209,7 @@ test('scan feedback handles empty snapshots, refinement, start failure and bilin
   await expect(feedback(page).getByText('扫描失败', {exact: true})).toBeVisible()
   await expect(page.getByRole('heading', {name: '本次扫描未完成', exact: true})).toBeVisible()
   await expect(page.locator('.compare, .ranking-tools, .result-view-controls')).toHaveCount(0)
-  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '50')
+  await expect(feedback(page).getByRole('progressbar')).toHaveAttribute('aria-valuenow', '40')
   await capture(page, 'scan-mobile-failed')
   await page.route('**/api/v1/scans', route => route.request().method() === 'POST' ? route.fulfill({status: 503, json: {error: '测试：无法启动新扫描'}}) : route.fulfill({json: [state.scan]}))
   await page.getByRole('button', {name: '重新扫描', exact: true}).filter({visible: true}).click()
@@ -261,4 +261,57 @@ test('monitor panels and paired card actions align across desktop and mobile', a
   await page.getByRole('button', {name: 'Switch to dark theme'}).click()
   await noOverflow(page)
   await capture(page, 'monitor-mobile-english-dark')
+})
+
+test('optional verification uses the full snapshot and requires an explicit confirmed switch', async ({page, request}) => {
+  const seed = await seedScan(request)
+  const state = await controlledScan(page, seed)
+  const bar = feedback(page).getByRole('progressbar')
+  await expect(page.locator('.row-select').first()).toBeDisabled()
+  const row = seed.results.find(r => !r.selection_reason && r.success_rate === 1)
+  const choice = page.getByRole('button', {name: '选择 ' + row.name, exact: true})
+  const selections = []
+  await page.route('**/api/v1/scans/feedback-fixture/select', route => {
+    selections.push(route.request().postDataJSON().node)
+    state.scan = {...state.scan, status: 'complete', warnings: [{phase: 'egress', code: 'optional_egress_stopped', message: '已按手动选择结束可选出口验证'}]}
+    return route.fulfill({json: {id: 1, group: seed.request.target_group, selected: row.name, status: 'confirmed', audit_persisted: true}})
+  })
+  state.scan = {...state.scan, results: seed.results, progress: {...state.scan.progress, stage: 'egress', completed: 10, stage_completed: 1, stage_total: 2, selection_ready: true}}
+  await state.refresh()
+  await expect(bar).toHaveAttribute('aria-valuenow', '88')
+  await expect(feedback(page)).toContainText('正在验证出口 1 / 2')
+  await expect(choice).toBeEnabled()
+  await choice.click()
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toContainText('确认切换将结束可选出口验证。')
+  expect(selections).toEqual([])
+  await dialog.getByRole('button', {name: '确认切换'}).click()
+  await expect(bar).toHaveAttribute('aria-valuenow', '100')
+  await expect(page.locator('.scan-warnings')).toContainText('已按手动选择结束可选出口验证')
+  expect(selections).toEqual([row.name])
+  await page.getByRole('combobox', {name: '界面语言'}).selectOption('en')
+  await expect(page.locator('.scan-warnings')).toContainText('Manual selection ended optional egress verification.')
+})
+
+test('stable scans opt into all-node egress verification in preview and submission', async ({page}) => {
+  const bodies = []
+  await page.route('**/api/v1/scans', route => {
+    if (route.request().method() === 'GET') return route.fulfill({json: []})
+    bodies.push(route.request().postDataJSON())
+    return route.fulfill({status: 409, json: {error: 'fixture'}})
+  })
+  await page.route('**/api/v1/scans/preflight', route => {
+    const data = route.request().postDataJSON()
+    if (data.verify_all_egress) bodies.push(data)
+    return route.continue()
+  })
+  await page.goto('/#/scan')
+  await page.locator('.advanced-config > summary').click()
+  await page.getByRole('combobox', {name: '模式', exact: true}).selectOption('stable')
+  const option = page.getByRole('checkbox', {name: /验证全部节点出口/})
+  await expect(option).not.toBeChecked()
+  await option.check()
+  await page.getByRole('button', {name: '开始扫描', exact: true}).click()
+  await expect.poll(() => bodies.length).toBe(2)
+  for (const body of bodies) expect(body).toMatchObject({mode: 'stable', verify_all_egress: true})
 })

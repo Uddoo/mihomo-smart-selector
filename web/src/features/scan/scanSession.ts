@@ -52,7 +52,20 @@ export function useScanSession(onSettled: (scan: Scan) => void) {
     },
     onSnapshot: accept,
     onEvents: (events) => {
-      if (scan.value && running.value) scan.value = applyScanEvents(scan.value, events)
+      if (!scan.value || !running.value) return
+      // Only REST can unlock selection. Never overlay screening deltas on selectable rows.
+      if (scan.value.progress.selection_ready) {
+        const latest = events
+          .filter((e) => e.kind === 'stage-progress' && e.progress)
+          .at(-1)?.progress
+        if (latest) scan.value = { ...scan.value, progress: latest }
+        return
+      }
+      if (events.some((e) => e.progress?.selection_ready)) {
+        void transport.refresh()
+        return
+      }
+      scan.value = applyScanEvents(scan.value, events)
     },
     onError: (message) => {
       syncError.value = message

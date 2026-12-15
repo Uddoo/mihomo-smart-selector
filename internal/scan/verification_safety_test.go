@@ -147,8 +147,8 @@ func TestVerificationConfirmsIdentityAndReportsRestore(t *testing.T) {
 		}{
 			{"normal", "", "old", 1, true},
 			{"initial_read_error", "", "old", 0, false},
-			{"switch_noop", "", "old", 0, false},
-			{"switch_error", "", "old", 0, false},
+			{"switch_noop", "probe_restore_unconfirmed", "old", 0, false},
+			{"switch_error", "probe_restore_unconfirmed", "old", 0, false},
 			{"switch_error_applied", "", "old", 0, false},
 			{"switch_read_error", "probe_restore_unconfirmed", "candidate", 0, false},
 			{"post_read_error", "probe_restore_unconfirmed", "candidate", 1, false},

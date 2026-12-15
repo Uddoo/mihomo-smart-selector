@@ -8,6 +8,13 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [v0.6.6] - 2026-12-15
+
+### Changed
+
+- Show scan progress through verification and persistence. Allow explicit eligible choices to end optional egress work safely.
+- Filter isolated egress candidates in one preflight and limit stable scans to useful candidates by default. Full egress verification remains available per scan.
+
 ## [v0.6.5] - 2026-12-15
 
 ### Added

@@ -31,6 +31,7 @@ func (m *Manager) setActiveWithCancel(scan model.Scan, cancel context.CancelFunc
 	m.active[scan.ID] = &snapshot
 	m.indexResults(snapshot)
 	m.cancels[scan.ID] = cancel
+	m.stopAfterBatch[scan.ID] = false
 }
 
 func (m *Manager) setProgress(scanID string, progress model.ScanProgress) {
@@ -75,6 +76,7 @@ func (m *Manager) recordCandidate(scanID string, result model.NodeResult, profil
 			active.Results = append(active.Results, result)
 		}
 		active.Progress.Completed++
+		active.Progress.StageCompleted++
 		active.Progress.BatchCompleted++
 		if result.SuccessRate > 0 {
 			active.Progress.Succeeded++
