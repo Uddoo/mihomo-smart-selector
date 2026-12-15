@@ -40,6 +40,7 @@ type MonitorPlan struct {
 	ID                  string        `json:"id"`
 	Revision            int           `json:"revision"`
 	Enabled             bool          `json:"enabled"`
+	FollowCurrent       bool          `json:"follow_current"`
 	AutoSwitch          bool          `json:"auto_switch"`
 	FailoverTolerancePP float64       `json:"failover_tolerance_pp"`
 	CandidateLimit      int           `json:"candidate_limit"`
@@ -83,6 +84,7 @@ type MonitorTaskSummary struct {
 type MonitorRequest struct {
 	Revision            int      `json:"revision"`
 	Enabled             bool     `json:"enabled"`
+	FollowCurrent       *bool    `json:"follow_current,omitempty"`
 	AutoSwitch          *bool    `json:"auto_switch,omitempty"`
 	FailoverTolerancePP *float64 `json:"failover_tolerance_pp,omitempty"`
 	CandidateLimit      *int     `json:"candidate_limit,omitempty"`
@@ -107,13 +109,14 @@ type MonitorSample struct {
 }
 
 type MonitorState struct {
-	Status        string    `json:"status"`
-	LastAt        time.Time `json:"last_at"`
-	LastSuccess   time.Time `json:"last_success"`
-	Failures      int       `json:"failures"`
-	Successes     int       `json:"successes"`
-	RecoverySlot  int64     `json:"recovery_slot"`
-	IncidentStart time.Time `json:"incident_start"`
+	PreviousFailureAt time.Time `json:"previous_failure_at,omitzero"`
+	Status            string    `json:"status"`
+	LastAt            time.Time `json:"last_at"`
+	LastSuccess       time.Time `json:"last_success"`
+	Failures          int       `json:"failures"`
+	Successes         int       `json:"successes"`
+	RecoverySlot      int64     `json:"recovery_slot"`
+	IncidentStart     time.Time `json:"incident_start"`
 }
 
 type MonitorEvent struct {
@@ -171,6 +174,7 @@ type MonitorRow struct {
 }
 
 type MonitorOverview struct {
+	Followed        *MonitorRow    `json:"followed,omitempty"`
 	Plan            *MonitorPlan   `json:"plan"`
 	Current         string         `json:"current"`
 	Issue           string         `json:"issue"`

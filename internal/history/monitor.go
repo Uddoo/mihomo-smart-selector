@@ -50,6 +50,16 @@ func (s *Store) MonitorStates(ctx context.Context, plan string) (map[string]mode
 	return out, rows.Err()
 }
 
+// RecordFollowEvent stores a temporary leaf transition without a candidate series.
+func (s *Store) RecordFollowEvent(ctx context.Context, plan string, event model.MonitorEvent) error {
+	data, err := json.Marshal(event)
+	if err != nil {
+		return err
+	}
+	_, err = s.db.ExecContext(ctx, `INSERT INTO monitor_events(plan_id,at,payload) VALUES(?,?,?)`, plan, event.At.Unix(), string(data))
+	return err
+}
+
 // Commit health and event only if the sample is new, in the same durable transaction.
 func (s *Store) RecordMonitor(ctx context.Context, plan string, sample model.MonitorSample, state model.MonitorState, event *model.MonitorEvent) (bool, error) {
 	tx, err := s.db.BeginTx(ctx, nil)

@@ -575,6 +575,17 @@ export const en = {
   '{p0}。页面数据可能已过期。': '{p0}. The displayed data may be stale.',
   '上次成功读取：{p0}。': 'Last successful update: {p0}.',
   重新读取: 'Reload',
+  跟随当前节点: 'Follow current node',
+  开启跟随: 'Enable following',
+  '临时跟随 · 不计入候选名单': 'Following temporarily · outside the candidate list',
+  '无法识别当前叶子节点，自动切换保护不可用。':
+    'Cannot identify the current leaf node. Automatic failover is unavailable.',
+  '当前节点未受监控，无法触发自动切换。':
+    'The current node is not monitored and cannot trigger failover.',
+  等待当前节点探测结果: 'Waiting for the current node probe',
+  当前节点已纳入自动切换监控: 'Current node monitored for automatic failover',
+  '临时监控名单外的当前节点，不改变备用候选名单。是否自动切换由下方开关控制。':
+    'Temporarily monitor the current node outside the candidate list without changing the backups. The switch below controls automatic failover.',
   故障自动切换: 'Automatic failover',
   '长期 HTTPS 健康记录 · {p0} · 长连接未验证':
     'Long-term HTTPS health · {p0} · Long-lived connections unverified',

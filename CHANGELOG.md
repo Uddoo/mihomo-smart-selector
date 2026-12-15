@@ -8,6 +8,18 @@ the project uses [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [v0.6.5] - 2026-12-15
+
+### Added
+
+- Follow the current leaf node outside a monitoring task’s candidate list. Following is enabled for new tasks and opt-in for existing tasks. Automatic failover remains a separate setting and can only select a configured backup.
+
+### Fixed
+
+- Require Go 1.27.5 to pick up standard library fixes in net/http and encoding/json.
+
+- Verify both node identities before failover and require both consecutive failures to be within 90 seconds. Changing only the follow switch preserves the saved candidate identities.
+
 ## [v0.6.4] - 2026-12-04
 
 ### Added

@@ -20,6 +20,7 @@ func TestFailoverElectionUsesSuccessRateThenP95AndFreshHealth(t *testing.T) {
 	a := row("A", .375, 3000)
 	a.State.Status = "unavailable"
 	a.State.Failures = 17
+	a.State.PreviousFailureAt = a.State.LastAt.Add(-time.Second)
 	b := row("B", .875, 2163)
 	c := row("C", .875, 1199)
 	d := row("D", .5, 100)
@@ -72,10 +73,10 @@ func (f *fakeSwitchSource) MonitorDelay(ctx context.Context, n model.MonitorNode
 	}
 	return f.fakeSource.MonitorDelay(ctx, n, p)
 }
-func (f *fakeSwitchSource) MonitorSwitch(_ context.Context, p model.MonitorPlan, previous string, n model.MonitorNode, key string) (model.SwitchEvent, error) {
+func (f *fakeSwitchSource) MonitorSwitch(_ context.Context, p model.MonitorPlan, previous model.MonitorNode, n model.MonitorNode, key string) (model.SwitchEvent, error) {
 	f.switches = append(f.switches, n.Name)
 	f.current = n.Name
-	return model.SwitchEvent{Status: "confirmed", AuditPersisted: true, Previous: previous, Selected: n.Name}, nil
+	return model.SwitchEvent{Status: "confirmed", AuditPersisted: true, Previous: previous.Name, Selected: n.Name}, nil
 }
 
 func failoverFixture(t *testing.T) (*Manager, *fakeSwitchSource, *time.Time) {
@@ -95,6 +96,7 @@ func failoverFixture(t *testing.T) (*Manager, *fakeSwitchSource, *time.Time) {
 		if i == 0 {
 			state.Status = "unavailable"
 			state.Failures = 3
+			state.PreviousFailureAt = state.LastAt.Add(-time.Second)
 		}
 		for k := 0; k < 4; k++ {
 			outcome := "success"

@@ -15,6 +15,10 @@ func transition(prev model.MonitorState, sample model.MonitorSample) model.Monit
 	if s.LastAt.IsZero() || sample.At.Sub(s.LastAt) > 2*Interval*time.Second || sample.At.Before(s.LastAt) {
 		s = model.MonitorState{Status: "unknown", LastSuccess: prev.LastSuccess}
 	}
+	s.PreviousFailureAt = time.Time{}
+	if sample.Outcome == "failure" && s.Failures > 0 {
+		s.PreviousFailureAt = s.LastAt
+	}
 	s.LastAt = sample.At
 	if sample.Outcome == "unknown" {
 		s.Status = "unknown"

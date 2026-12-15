@@ -10,7 +10,7 @@ import (
 )
 
 type switchSource interface {
-	MonitorSwitch(context.Context, model.MonitorPlan, string, model.MonitorNode, string) (model.SwitchEvent, error)
+	MonitorSwitch(context.Context, model.MonitorPlan, model.MonitorNode, model.MonitorNode, string) (model.SwitchEvent, error)
 }
 
 func (m *TaskRuntime) SetAutoSwitch(ctx context.Context, revision int, enabled bool) (*model.MonitorPlan, error) {
@@ -28,7 +28,7 @@ func fresh(at, now time.Time, age time.Duration) bool {
 }
 
 func confirmedFailure(state model.MonitorState, now time.Time) bool {
-	return state.Status == "unavailable" && state.Failures >= 2 && fresh(state.LastAt, now, 90*time.Second)
+	return state.Status == "unavailable" && state.Failures >= 2 && fresh(state.PreviousFailureAt, now, 90*time.Second) && fresh(state.LastAt, now, 90*time.Second)
 }
 
 func freshBackup(state model.MonitorState, now time.Time) bool {
@@ -44,7 +44,7 @@ func failoverCandidates(o model.MonitorOverview) []model.MonitorRow {
 	if o.Plan == nil || !o.Plan.Enabled || !o.Plan.AutoSwitch || o.Suspended || o.Issue != "" || !fresh(o.ObservedAt, o.Now, 45*time.Second) {
 		return nil
 	}
-	failed := false
+	failed := o.Plan.FollowCurrent && o.Followed != nil && o.Followed.Name == o.Current && confirmedFailure(o.Followed.State, o.Now)
 	for _, r := range o.Rows {
 		if r.Name == o.Current && confirmedFailure(r.State, o.Now) {
 			failed = true
@@ -102,10 +102,16 @@ func (m *TaskRuntime) failover(ctx context.Context, now time.Time) {
 		m.mu.Unlock()
 		return
 	}
-	failed, hasBackup := false, false
+	var origin model.MonitorNode
+	failed := m.followed != nil && m.followed.Name == m.current && confirmedFailure(m.states[m.followed.ID], now)
+	if failed {
+		origin = *m.followed
+	}
+	hasBackup := false
 	for _, n := range m.plan.Nodes {
 		state := m.states[n.ID]
 		if n.Name == m.current {
+			origin = n
 			if !confirmedFailure(state, now) {
 				m.mu.Unlock()
 				return
@@ -209,12 +215,18 @@ func (m *TaskRuntime) failover(ctx context.Context, now time.Time) {
 			cancel()
 			return
 		}
+		if m.current != origin.Name || !confirmedFailure(m.states[origin.ID], m.now()) {
+			m.mu.Unlock()
+			cancel()
+			return
+		}
 		requestID := fmt.Sprintf("monitor:%s:%d:%s", o.Plan.ID, sample.At.UnixNano(), candidate.ID)
-		result, switchErr := source.MonitorSwitch(child, *o.Plan, o.Current, candidate.MonitorNode, requestID)
+		result, switchErr := source.MonitorSwitch(child, *o.Plan, origin, candidate.MonitorNode, requestID)
 		if switchErr != nil {
 			m.failoverMessage = switchErr.Error()
 		} else if result.Status == "confirmed" && result.AuditPersisted {
 			m.dataVersion++
+			m.setFollowed(nil)
 			m.current = candidate.Name
 			m.refreshAt = time.Time{}
 			m.failoverMessage = "已自动切换：" + o.Current + " → " + candidate.Name

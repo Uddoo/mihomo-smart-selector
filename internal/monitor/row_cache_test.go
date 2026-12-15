@@ -104,7 +104,7 @@ func TestCachedOverviewKeepsCurrentStateFresh(t *testing.T) {
 	// Stay inside the same window boundaries while only health changes.
 	*now = now.Add(5 * time.Second)
 	m.mu.Lock()
-	m.states[m.plan.Nodes[0].ID] = model.MonitorState{Status: "unavailable", LastAt: *now, Failures: 2}
+	m.states[m.plan.Nodes[0].ID] = model.MonitorState{Status: "unavailable", LastAt: *now, PreviousFailureAt: now.Add(-time.Second), Failures: 2}
 	m.dataVersion++
 	m.mu.Unlock()
 	o, err := m.WindowOverview(ctx, "24h")

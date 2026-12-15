@@ -45,6 +45,16 @@ func (m *TaskRuntime) overviewWithCache(ctx context.Context, window string, deta
 		m.mu.Lock()
 		now := m.now()
 		o := model.MonitorOverview{Plan: clonePlan(m.plan), Current: m.current, Issue: m.issue, Suspended: m.fault || m.owner.storageFault.Load(), FailoverMessage: m.failoverMessage, ObservedAt: m.observedAt, Now: now, Rows: []model.MonitorRow{}, Events: []model.MonitorEvent{}, RetentionDays: 7, Window: window, DataVersion: m.dataVersion, InstanceID: m.instanceID}
+		if n := m.followed; n != nil {
+			o.Followed = &model.MonitorRow{MonitorNode: *n, State: m.states[n.ID], Series: []model.MonitorSample{}}
+			if o.Suspended || o.Issue != "" || !fresh(o.Followed.State.LastAt, now, 2*Interval*time.Second) {
+				o.Followed.State.Status = "unknown"
+			}
+			if e, ok := m.egress[n.ID]; ok {
+				v := e.Clone()
+				o.Followed.Egress = &v
+			}
+		}
 		if m.owner.storageFault.Load() && o.Issue == "" {
 			o.Issue = "共享监控存储异常，所有任务已停止采样"
 		}

@@ -54,9 +54,17 @@ func (m *TaskRuntime) savePlan(ctx context.Context, r model.MonitorRequest, impl
 	previous := 0
 	if old != nil {
 		previous = old.Revision
+		if r.FollowCurrent != nil {
+			old.FollowCurrent = *r.FollowCurrent
+		}
 	}
 	if r.Revision != previous {
 		return nil, fmt.Errorf("监控配置已变化，请刷新后重试")
+	}
+	// A follow-only toggle must never resolve saved names against a changed catalog.
+	if old != nil && r.FollowCurrent != nil && r.Enabled == old.Enabled && r.AutoSwitch == nil && r.FailoverTolerancePP == nil && r.CandidateLimit == nil && r.Group == "" && r.ProfileID == "" && r.Nodes == nil {
+		old.Revision++
+		return commit(old, previous)
 	}
 	limit := Limits().DefaultCandidateLimit
 	if old != nil {
@@ -139,6 +147,9 @@ func (m *TaskRuntime) savePlan(ctx context.Context, r model.MonitorRequest, impl
 	plan := &model.MonitorPlan{Enabled: r.Enabled, CandidateLimit: limit, FailoverTolerancePP: tolerance, Group: r.Group, ProfileID: p.ID, ProfileHash: hash, Nodes: selected, Revision: previous + 1, CreatedAt: m.now()}
 	if old != nil {
 		plan.TaskID = old.TaskID
+		plan.FollowCurrent = old.FollowCurrent
+	} else {
+		plan.FollowCurrent = r.FollowCurrent == nil || *r.FollowCurrent
 	}
 	if old != nil && old.Group == plan.Group {
 		plan.AutoSwitch = old.AutoSwitch
@@ -195,6 +206,7 @@ func (m *TaskRuntime) commitPlan(ctx context.Context, p *model.MonitorPlan, prev
 	if m.inflight != nil {
 		m.inflight()
 	}
+	m.setFollowed(nil)
 	if changed {
 		m.states = restoredStates
 		m.slots = restoredSlots

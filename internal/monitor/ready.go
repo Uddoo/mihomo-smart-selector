@@ -22,6 +22,9 @@ func (m *TaskRuntime) ready(now time.Time) bool {
 	if !now.Before(m.refreshAt) {
 		return true
 	}
+	if n := m.followed; n != nil && (m.followedDue(now) != "" || m.plan.AutoSwitch && confirmedFailure(m.states[n.ID], now) && !now.Before(m.failoverAt)) {
+		return true
+	}
 	for i, n := range m.plan.Nodes {
 		anchor := nodeAnchor(*m.plan, i)
 		if now.Unix() >= anchor {

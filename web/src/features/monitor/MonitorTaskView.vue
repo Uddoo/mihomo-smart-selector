@@ -42,6 +42,7 @@ const {
   saved,
   toggle,
   toggleAuto,
+  toggleFollow,
   retest,
   cancelEdit,
   selectedRows,
@@ -201,10 +202,28 @@ const {
                 translateMessage(monitorStatus[current?.state.status || 'unknown'])
               }}</span
               ><p>{{ plan.group }} · {{ plan.profile_id }}</p
-              ><p
-                v-if="data.current && !current"
-                class="bad"
-                >{{ t('当前选择不在监控列表或为嵌套策略组，请调整方案加入实际叶子节点。') }}</p
+              ><template v-if="plan.enabled && !data.suspended && !data.issue && data.current">
+                <p v-if="data.followed">{{ t('临时跟随 · 不计入候选名单') }}</p>
+                <p
+                  v-if="!current"
+                  class="bad"
+                  >{{
+                    plan.follow_current
+                      ? t('无法识别当前叶子节点，自动切换保护不可用。')
+                      : t('当前节点未受监控，无法触发自动切换。')
+                  }}</p
+                >
+                <button
+                  v-if="!current && !plan.follow_current"
+                  :disabled="busy"
+                  @click="toggleFollow"
+                  >{{ t('开启跟随') }}</button
+                >
+                <p v-if="current && plan.auto_switch">{{
+                  current.state.status === 'unknown'
+                    ? t('等待当前节点探测结果')
+                    : t('当前节点已纳入自动切换监控')
+                }}</p> </template
               ><small>{{ t('组选择不代表已有连接已迁移。') }}</small
               ><div class="monitor-summary-actions"
                 ><button
@@ -263,7 +282,7 @@ const {
           >
           <MonitorEgressPanel
             v-if="plan.profile_id === 'chatgpt'"
-            :rows="data.rows"
+            :rows="data.followed ? [data.followed, ...data.rows] : data.rows"
             :current="data.current"
             :now="data.now"
             :active="plan.enabled && !data.suspended && !data.issue"
@@ -373,6 +392,25 @@ const {
           v-show="tab === 'settings'"
           class="monitor-section"
         >
+          <section class="monitor-panel"
+            ><div class="monitor-heading">
+              <div
+                ><h3>{{ t('跟随当前节点') }}</h3>
+                <p>{{
+                  t('临时监控名单外的当前节点，不改变备用候选名单。是否自动切换由下方开关控制。')
+                }}</p></div
+              >
+              <button
+                role="switch"
+                :aria-label="t('跟随当前节点')"
+                :aria-checked="!!plan.follow_current"
+                :class="{ primary: plan.follow_current }"
+                :disabled="busy"
+                @click="toggleFollow"
+                >{{ plan.follow_current ? t('已开启') : t('已关闭') }}</button
+              >
+            </div></section
+          >
           <section class="monitor-panel"
             ><div class="monitor-heading"
               ><div
