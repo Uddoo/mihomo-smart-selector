@@ -23,6 +23,8 @@ const {
   areas,
   providerSet,
   mode,
+  verifyAllEgress,
+  percent,
   preview,
   failure,
   switching,
@@ -327,6 +329,12 @@ onBeforeUnmount(() => {
               ><option value="stable">{{ t('稳定') }}</option></select
             ></label
           >
+          <label
+            ><input
+              type="checkbox"
+              v-model="verifyAllEgress"
+            />{{ t('验证全部节点出口（耗时更长）') }}</label
+          >
         </fieldset>
         <div class="service-binding">
           <span>{{ translateMessage(serviceSource) }}</span>
@@ -513,6 +521,7 @@ onBeforeUnmount(() => {
 
     <div class="result-workspace">
       <ScanFeedback
+        :percent="percent"
         :scan="scan"
         :starting="starting"
         :start-error="scanStartError"
@@ -540,7 +549,7 @@ onBeforeUnmount(() => {
             <div
               ><h2>{{ t('实时排名') }}</h2
               ><p>{{
-                scan?.status === 'complete'
+                scan?.status === 'complete' || scan?.progress.selection_ready
                   ? t('复测节点优先 · 性能满分 90 · 仅可选择符合条件的节点')
                   : t('结果返回即排序 · 扫描完成后可选择')
               }}</p></div

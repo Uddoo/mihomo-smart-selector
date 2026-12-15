@@ -331,14 +331,20 @@ const currentPage = computed(
             p1: translateMessage(statusLabel(pendingChoice.region_verification_status)),
           })
         }}</p
-        ><div class="dialog-actions"
+        ><p v-if="scan?.status === 'running' && scan.progress.selection_ready">{{
+          t('确认切换将结束可选出口验证。')
+        }}</p>
+        <p v-if="!switching && scanView.selectionReason(pendingChoice)">{{
+          translateMessage(scanView.selectionReason(pendingChoice))
+        }}</p>
+        <div class="dialog-actions"
           ><button
             :disabled="switching"
             @click="pendingChoice = null"
             >{{ t('取消') }}</button
           ><button
             class="primary"
-            :disabled="switching"
+            :disabled="!!scanView.selectionReason(pendingChoice)"
             @click="confirmChoice"
             >{{ switching ? t('正在切换') : t('确认切换') }}</button
           ></div

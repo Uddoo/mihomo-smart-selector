@@ -59,6 +59,7 @@ type Manager struct {
 
 	mu             sync.Mutex
 	active         map[string]*model.Scan
+	optional       map[string]*optionalVerification
 	resultIndex    map[string]map[string]int
 	cancels        map[string]context.CancelFunc
 	stopAfterBatch map[string]bool
@@ -140,11 +141,15 @@ func (m *Manager) Stop(scanID string, afterCurrentBatch bool) (model.ScanProgres
 		return model.ScanProgress{}, fmt.Errorf("scan %q is not running", scanID)
 	}
 	if afterCurrentBatch {
+		if _, open := m.stopAfterBatch[scanID]; !open {
+			return active.Progress, fmt.Errorf("测速批次已结束，请使用立即停止")
+		}
 		m.stopAfterBatch[scanID] = true
 		active.Progress.StopAfterCurrentBatch = true
 		return active.Progress, nil
 	}
 	if cancel := m.cancels[scanID]; cancel != nil {
+		active.Progress.SelectionReady = false
 		cancel()
 	}
 	return active.Progress, nil
@@ -154,6 +159,9 @@ func (m *Manager) Get(ctx context.Context, id string) (model.Scan, error) {
 	m.mu.Lock()
 	if active, exists := m.active[id]; exists {
 		snapshot := cloneScan(*active)
+		if snapshot.Status == model.ScanRunning && !snapshot.StartedAt.IsZero() {
+			snapshot.Progress.ElapsedSeconds = int(time.Since(snapshot.StartedAt).Seconds())
+		}
 		m.mu.Unlock()
 		return m.decorateScan(snapshot), nil
 	}

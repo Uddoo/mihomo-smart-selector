@@ -30,7 +30,16 @@ export function useApplication(canLeave?: () => boolean) {
     page,
     access: accessSession.access,
     failure: feedback.failure,
-    isLocked: () => scanView.configLocked.value,
+    // Returning to an active scan invalidates discovery. Re-read the group and
+    // history before allowing a manual choice, while keeping the form locked.
+    isLocked: (): boolean =>
+      scanView.configLocked.value &&
+      !(
+        page.value === 'scan' &&
+        scanView.running.value &&
+        !scanView.switching.value &&
+        !discovery.discoveryValid.value
+      ),
     invalidatePreview: (clear) => scanView.invalidatePreview(clear),
     onGroups: (groups) => {
       if (!scanView.group.value && groups[0]) scanView.group.value = groups[0].name

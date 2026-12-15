@@ -181,8 +181,16 @@ func TestManualEgressIdentity(t *testing.T) {
 			m.workers.Wait()
 			ctx := context.Background()
 			s, err = store.GetScan(ctx, s.ID)
-			if err != nil || s.Status != model.ScanComplete || len(s.Results) != 1 || len(s.Warnings) != 0 {
+			if err != nil || s.Status != model.ScanComplete || len(s.Results) != 1 {
 				t.Fatalf("scan=%+v err=%v", s, err)
+			}
+			noMatch := tc.traces == 0 && tc.finalSelection == "" && tc.name != "provider_read_error_before_write"
+			if noMatch {
+				if len(s.Warnings) != 1 || s.Warnings[0].Code != "egress_no_match" {
+					t.Fatalf("missing mismatch warning: %+v", s.Warnings)
+				}
+			} else if len(s.Warnings) != 0 {
+				t.Fatalf("unexpected warnings: %+v", s.Warnings)
 			}
 			r := s.Results[0]
 			wantSource := ""
@@ -214,7 +222,7 @@ func TestManualEgressIdentity(t *testing.T) {
 			if len(business.writes) != 0 || !reflect.DeepEqual(probe.writes, wantWrites) || traces.Load() != tc.traces || probe.proxies["probe"].Now != wantSelection {
 				t.Errorf("business writes %v, probe writes %v, traces %d, final selection %q", business.writes, probe.writes, traces.Load(), probe.proxies["probe"].Now)
 			}
-			if tc.region != "" && (probe.proxyReads > 6 || probe.providerReads > 2 || business.proxyReads > 4 || business.providerReads > 3) {
+			if tc.region != "" && (probe.proxyReads > 6 || probe.providerReads > 3 || business.proxyReads > 5 || business.providerReads > 4) {
 				t.Errorf("redundant catalogs: primary %d/%d probe %d/%d", business.proxyReads, business.providerReads, probe.proxyReads, probe.providerReads)
 			}
 		})

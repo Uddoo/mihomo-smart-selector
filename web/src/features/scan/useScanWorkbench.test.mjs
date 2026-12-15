@@ -78,7 +78,7 @@ function setup(t) {
     setup() {
       state = useScanWorkbench({
         discovery,
-        historyState: {},
+        historyState: { history: ref([]) },
         feedback: { failure: ref(''), notice: ref('') },
       })
       return () => null
@@ -304,4 +304,77 @@ test('a current failure revokes the retained preview and leaves actions blocked'
   await s.start()
   await s.saveBinding()
   assert.equal(calls.length, 2)
+})
+
+test('overall progress reserves verification, never regresses and resets for a new scan', (t) => {
+  const { state } = setup(t)
+  function update(stage, done, total, status = 'running', id = 'scan') {
+    state.scan.value = {
+      id,
+      status,
+      request: {},
+      progress: { stage, completed: 10, total: 10, stage_completed: done, stage_total: total },
+    }
+    return state.percent.value
+  }
+  assert.equal(update('screening', 10, 10), 80)
+  assert.equal(update('egress_preflight', 0, 0), 80)
+  assert.equal(update('egress', 1, 2), 88)
+  assert.equal(update('egress', 1, 5), 88)
+  assert.equal(update('strict', 1, 2), 96)
+  assert.equal(update('finalizing', 1, 1), 99)
+  assert.equal(update('finalizing', 1, 1, 'complete'), 100)
+  assert.equal(update('screening', 10, 10, 'running', 'new'), 80)
+})
+
+test('selection readiness requires a fresh snapshot and honors updated restrictions', async (t) => {
+  const { state, calls, discovery } = setup(t)
+  discovery.groups.value = [{ name: 'group', all: ['node'] }]
+  const result = { name: 'node', success_rate: 1 }
+  const snapshot = {
+    id: 'scan',
+    status: 'running',
+    request: { target_group: 'group' },
+    results: [result],
+    progress: { completed: 1, total: 1 },
+  }
+  state.session.monitor(snapshot)
+  const stream = calls.find((c) => c.url.endsWith('/events'))
+  const get = () => calls.filter((c) => c.url.endsWith('/scan')).at(-1)
+  get().resolve(snapshot)
+  await flush()
+  assert.ok(state.selectionReason(result))
+  const ready = {
+    ...snapshot,
+    progress: { ...snapshot.progress, selection_ready: true, stage: 'egress' },
+  }
+  const read = state.refreshScan()
+  get().resolve(ready)
+  await read
+  assert.equal(state.selectionReason(state.results.value[0]), '')
+  state.choose()
+  state.scan.value = { ...ready, results: [{ ...result, selection_reason: 'blocked' }] }
+  await nextTick()
+  assert.equal(state.selectionReason(state.pendingChoice.value), 'blocked')
+  await state.confirmChoice()
+  assert.ok(!calls.some((c) => c.url.endsWith('/select')))
+  assert.ok(stream)
+})
+
+test('stable shortlist expands probe total without stalling or regressing progress', (t) => {
+  const { state } = setup(t)
+  function update(stage, completed, total, stage_completed, stage_total) {
+    state.scan.value = {
+      id: 'stable',
+      request: { mode: 'stable' },
+      status: 'running',
+      progress: { stage, completed, total, stage_completed, stage_total },
+    }
+    return state.percent.value
+  }
+  assert.equal(update('screening', 50, 100, 50, 100), 25)
+  assert.equal(update('screening', 100, 100, 100, 100), 50)
+  assert.equal(update('refining', 100, 120, 0, 20), 50)
+  assert.equal(update('refining', 110, 120, 10, 20), 65)
+  assert.equal(update('refining', 120, 120, 20, 20), 80)
 })

@@ -75,7 +75,7 @@ func (m *Manager) runBatches(ctx context.Context, s model.Scan, p config.ProbePr
 
 func (m *Manager) stagedProbes(ctx context.Context, s model.Scan, p config.ProbeProfile, candidates []candidate, current string) ([]model.NodeResult, error) {
 	cfg := m.currentConfig().Scanner
-	m.setProgress(s.ID, model.ScanProgress{Total: len(candidates), TotalBatches: (len(candidates) + cfg.BatchSize - 1) / cfg.BatchSize, Stage: "screening"})
+	m.setProgress(s.ID, model.ScanProgress{StageTotal: len(candidates), Total: len(candidates), TotalBatches: (len(candidates) + cfg.BatchSize - 1) / cfg.BatchSize, Stage: "screening"})
 	first := s
 	first.Request.Mode = "quick"
 	results, err := m.runBatches(ctx, first, p, candidates, "screening")
@@ -96,6 +96,8 @@ func (m *Manager) stagedProbes(ctx context.Context, s model.Scan, p config.Probe
 	progress.Total += len(refined)
 	progress.TotalBatches += (len(refined) + cfg.BatchSize - 1) / cfg.BatchSize
 	progress.Stage = "refining"
+	progress.StageCompleted, progress.StageTotal = 0, len(refined)
+	progress.EstimatedRemainingSeconds = 0
 	m.setProgress(s.ID, progress)
 	next := s
 	next.Request.Mode = "refine"

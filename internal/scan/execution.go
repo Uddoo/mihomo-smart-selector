@@ -12,10 +12,13 @@ import (
 )
 
 func (m *Manager) run(ctx context.Context, scan model.Scan) {
+	defer m.finishOptional(scan.ID)
 	results, warnings, err := m.scan(ctx, scan)
 	scan.Warnings = warnings
 	completed := time.Now().UTC()
 	scan.Progress = m.progressSnapshot(scan.ID)
+	scan.Progress.SelectionReady = false
+	scan.Progress.ElapsedSeconds = int(completed.Sub(scan.StartedAt).Seconds())
 	if err == errScanStopped || err == context.Canceled {
 		scan.Status = model.ScanCancelled
 		scan.Error = "scan stopped before final ranking"
@@ -30,6 +33,8 @@ func (m *Manager) run(ctx context.Context, scan model.Scan) {
 		scan.Error = err.Error()
 	} else {
 		scan.Status = model.ScanComplete
+		scan.Progress.EstimatedRemainingSeconds = 0
+		scan.Progress.StageCompleted = 1
 		scan.Results = results
 	}
 	scan.CompletedAt = &completed
@@ -69,6 +74,14 @@ func (m *Manager) scan(ctx context.Context, scan model.Scan) ([]model.NodeResult
 	if err != nil {
 		return allResults, nil, err
 	}
+	// Close batch-stop admission atomically with the last stop check.
+	m.mu.Lock()
+	stop := m.stopAfterBatch[scan.ID]
+	delete(m.stopAfterBatch, scan.ID)
+	m.mu.Unlock()
+	if stop {
+		return allResults, nil, errScanStopped
+	}
 	rankNodes(allResults)
 
 	var warnings []model.ScanWarning
@@ -84,26 +97,43 @@ func (m *Manager) scan(ctx context.Context, scan model.Scan) ([]model.NodeResult
 		m.mu.Unlock()
 		m.publish(scan.ID, Event{Kind: "warning", Message: warning.Message, At: time.Now().UTC()})
 	}
-	if m.currentConfig().EgressVerification.Enabled {
-		recordWarning(m.verifyEgress(ctx, scan, candidates, allResults))
+	cfg := m.currentConfig()
+	strict := cfg.Scanner.StrictVerification
+	strictActive := strict.Enabled && len(profile.StrictProbes) > 0
+	if cfg.EgressVerification.Enabled {
+		verifyCtx := ctx
+		optional := !profile.RequireRegion && !profile.RequireStrict && !strictActive
+		if optional {
+			verifyCtx = m.beginOptional(ctx, scan.ID, allResults)
+		}
+		m.postProgress(scan.ID, "egress_preflight", 0, 0)
+		recordWarning(m.verifyScanEgress(verifyCtx, scan, candidates, allResults, proxies[scan.Request.TargetGroup].Now, profile, func(done, total int) {
+			m.postProgress(scan.ID, "egress", done, total)
+		}))
+		if optional && m.endOptional(scan.ID, len(warnings) > 0 && strings.HasPrefix(warnings[0].Code, "probe_restore_")) {
+			recordWarning(&model.ScanWarning{Code: "optional_egress_stopped", Phase: "egress", Message: "已按手动选择结束可选出口验证"})
+		}
 		for index := range allResults {
 			calculateMetrics(&allResults[index], m.currentConfig().Scanner)
 		}
 	}
-	strict := m.currentConfig().Scanner.StrictVerification
-	if len(warnings) > 0 && strict.Enabled && warnings[0].Group == strict.SelectorGroup {
+	if strictActive && ctx.Err() == nil {
+		m.postProgress(scan.ID, "strict", 0, min(len(allResults), strict.MaxCandidates))
+	}
+	if len(warnings) > 0 && strings.HasPrefix(warnings[0].Code, "probe_restore_") && strict.Enabled && warnings[0].Group == strict.SelectorGroup {
 		// An unresolved cleanup must not be hidden by reusing the same group
 		// and treating its temporary selection as a new restoration baseline.
 		for index := range allResults {
 			allResults[index].StrictVerificationStatus = "probe_verification_stopped"
 			allResults[index].RestrictionStatus = "not_checked"
 		}
-	} else {
+	} else if ctx.Err() == nil {
 		recordWarning(m.verifyStrict(ctx, profile, allResults, scan.ID))
 	}
 	if err := ctx.Err(); err != nil {
 		return allResults, warnings, err
 	}
+	m.postProgress(scan.ID, "finalizing", 0, 1)
 	for index := range allResults {
 		assessResult(&allResults[index], profile, m.currentConfig().Scanner.StrictVerification.Enabled)
 	}

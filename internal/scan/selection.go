@@ -36,6 +36,9 @@ func (m *Manager) SelectRequest(ctx context.Context, scanID, requestedNode, requ
 	if m.stopping {
 		return model.SwitchEvent{}, fmt.Errorf("服务正在停止")
 	}
+	if err := m.interruptOptional(ctx, scanID, requestedNode); err != nil {
+		return model.SwitchEvent{}, err
+	}
 	scan, err := m.store.GetScan(ctx, scanID)
 	if err != nil {
 		return model.SwitchEvent{}, err
@@ -65,34 +68,20 @@ func (m *Manager) SelectRequest(ctx context.Context, scanID, requestedNode, requ
 	if reason := m.selectionReason(scan, *selected, policy, time.Now()); reason != "" {
 		return model.SwitchEvent{}, fmt.Errorf("%s", reason)
 	}
-	proxies, err := m.client.ListProxies(ctx)
+	previous, err := m.selectionTarget(ctx, scan.Request.TargetGroup, selected.Name)
 	if err != nil {
 		return model.SwitchEvent{}, err
-	}
-	group, exists := proxies[scan.Request.TargetGroup]
-	if !exists || !strings.EqualFold(group.Type, "Selector") {
-		return model.SwitchEvent{}, fmt.Errorf("target group %q is no longer a selector", scan.Request.TargetGroup)
-	}
-	if !contains(group.All, selected.Name) {
-		return model.SwitchEvent{}, fmt.Errorf("node %q is no longer a member of target group", selected.Name)
 	}
 	// Fresh discovery can take time; enforce expiry again immediately before PUT.
 	if reason := m.selectionReason(scan, *selected, policy, time.Now()); reason != "" {
 		return model.SwitchEvent{}, fmt.Errorf("%s", reason)
 	}
-	unresolved, err := m.store.UnresolvedSwitch(ctx, group.Name, m.bindingScope())
-	if err != nil {
-		return model.SwitchEvent{}, err
-	}
-	if unresolved {
-		return model.SwitchEvent{}, fmt.Errorf("该策略组有未确认操作，请先在选择历史中核对结果")
-	}
-	event := model.SwitchEvent{ControllerScope: m.bindingScope(), ScanID: scan.ID, Group: group.Name, Previous: group.Now, Selected: selected.Name, Reason: "manual selection pending", CreatedAt: time.Now().UTC(), Status: "pending", RequestID: requestID}
+	event := model.SwitchEvent{ControllerScope: m.bindingScope(), ScanID: scan.ID, Group: scan.Request.TargetGroup, Previous: previous, Selected: selected.Name, Reason: "manual selection pending", CreatedAt: time.Now().UTC(), Status: "pending", RequestID: requestID}
 	event, err = m.store.RecordSwitch(ctx, event)
 	if err != nil {
 		return model.SwitchEvent{}, fmt.Errorf("无法保存待执行审计，未执行切换: %w", err)
 	}
-	selectErr := m.client.Select(ctx, group.Name, selected.Name)
+	selectErr := m.client.Select(ctx, event.Group, selected.Name)
 	m.invalidateCatalog()
 	verifyCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -143,4 +132,26 @@ func (m *Manager) ReconcileSwitch(ctx context.Context, id int64) (model.SwitchEv
 	}
 	// A deliberate reconciliation records current observed state, not a replay.
 	return m.confirmSwitch(ctx, event, nil)
+}
+
+func (m *Manager) selectionTarget(ctx context.Context, target, node string) (string, error) {
+	proxies, err := m.client.ListProxies(ctx)
+	if err != nil {
+		return "", err
+	}
+	group, exists := proxies[target]
+	if !exists || !strings.EqualFold(group.Type, "Selector") {
+		return "", fmt.Errorf("target group %q is no longer a selector", target)
+	}
+	if !contains(group.All, node) {
+		return "", fmt.Errorf("node %q is no longer a member of target group", node)
+	}
+	unresolved, err := m.store.UnresolvedSwitch(ctx, group.Name, m.bindingScope())
+	if err != nil {
+		return "", err
+	}
+	if unresolved {
+		return "", fmt.Errorf("该策略组有未确认操作，请先在选择历史中核对结果")
+	}
+	return group.Now, nil
 }

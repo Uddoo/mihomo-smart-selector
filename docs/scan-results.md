@@ -2,6 +2,14 @@
 
 ## 中文
 
+### 扫描进度与提前选择
+
+进度条依次显示初筛、复测、出口预检、出口验证、严格验证和保存结果。没有启用或不适用的阶段会跳过。百分比按阶段估算，各阶段显示实际计数。只有结果保存成功并且任务完成后才显示 100%。测速计数仍只包含初筛和复测。
+
+开启真实出口地区验证后，稳定扫描默认验证达到成功率门槛的复测候选，并保留范围内的当前节点和手动指定节点。需要完整出口证据时，可为单次扫描开启全量出口验证（请求字段 `verify_all_egress`）。快速扫描和要求地区匹配的模板按全量范围处理。独立探测核心会先批量比对节点身份，找不到匹配时跳过验证并提示，不给未验证节点加地区分。预检通过的节点仍需逐个核对身份和探测组选择。
+
+当页面提示可以提前选择时，可直接确认一个合格节点。确认会结束本轮剩余的可选出口验证。后端会先清理探测组、保存结果，再复查节点资格并写入切换审计。若无法确认探测组恢复，本次提前切换会中止。要求地区或严格验证的模板，以及本次仍需执行严格探测的任务，须等待扫描完成。替换监控名单仍使用最终排名。
+
 ### 排序视图
 
 扫描工作台的排名表提供四种视图。各项从左到右作为排序条件，前一项相同时比较后一项。
@@ -75,6 +83,14 @@ Markdown 中的 HTML、表格分隔符与换行会转义。预览、复制和下
 下载至本机，操作不上传到外部服务。
 
 ## English
+
+### Scan progress and early selection
+
+Progress covers screening, refinement, egress preflight and verification, strict checks and saving. Disabled stages are skipped. Percentages are estimates, and 100% indicates a completed, persisted scan. Probe totals count only screening and refinement.
+
+With egress verification enabled, stable scans focus on refined candidates meeting the success threshold, the in-scope current node and explicitly requested nodes. Set `verify_all_egress` for full coverage. Quick scans and profiles requiring a matching region retain full coverage. The isolated probe controller filters incompatible identities in bulk before live per-node checks. Unverified nodes receive no region bonus.
+
+When the UI offers early selection, confirming a specific eligible node ends remaining optional egress work. The server waits for probe cleanup and persistence before rechecking eligibility and auditing the switch. Unconfirmed restoration blocks that early switch. Required region or strict evidence, active strict checks and monitor-list replacement still wait for completion.
 
 ### Result views
 

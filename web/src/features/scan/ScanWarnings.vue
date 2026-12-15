@@ -28,7 +28,7 @@ defineProps<{ warnings?: readonly ScanWarning[] }>()
                   : '验证',
             )
           }}
-          · {{ warning.group }}</strong
+          <template v-if="warning.group">· {{ warning.group }}</template></strong
         >
         <span>{{ translateMessage(warning.message) }}</span>
       </li>

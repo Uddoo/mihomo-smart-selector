@@ -31,7 +31,7 @@ func (m *Manager) selectionReason(s model.Scan, r model.NodeResult, policy selec
 	if err := m.checkProbeTarget(s.Request.TargetGroup); err != nil {
 		return err.Error()
 	}
-	if s.Status != model.ScanComplete {
+	if s.Status != model.ScanComplete && !(s.Status == model.ScanRunning && s.Progress.SelectionReady && !policy.requireRegion && !policy.requireStrict) {
 		return "扫描完成后可选择"
 	}
 	if s.Request.Mode == "stable" && r.Stage != "refined" {

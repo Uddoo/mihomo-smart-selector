@@ -1,4 +1,5 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { scanPercent, stageLabel } from './scanProgress'
 import { api } from '../../shared/api/api'
 import { rankResults, hasJitterEvidence, evidence } from './ranking'
 import { useScanSession } from './scanSession'
@@ -58,6 +59,7 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
   const serviceID = ref('')
   const areas = ref<string[]>([])
   const providerSet = ref<string[]>([])
+  const verifyAllEgress = ref(false)
   const mode = ref<'quick' | 'stable'>('quick')
   const preview = ref<ScanPreview | null>(null)
   const nestedNavigation = shallowRef<{ path: string[]; target: string } | null>(null)
@@ -122,6 +124,7 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
     serviceID.value = request.profile_id || ''
     areas.value = request.regions || []
     providerSet.value = request.providers || []
+    verifyAllEgress.value = !!request.verify_all_egress
     mode.value = request.mode === 'stable' ? 'stable' : 'quick'
   }
 
@@ -145,9 +148,7 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
           : scan.value?.status === 'failed'
             ? '扫描失败'
             : running.value
-              ? scan.value?.progress.stage === 'refining'
-                ? '复测进行中'
-                : '初筛进行中'
+              ? stageLabel(scan.value?.progress.stage)
               : '准备就绪',
   )
   const configLocked = computed(
@@ -160,8 +161,13 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
       openingScan.value,
   )
   const progress = computed(() => scan.value?.progress)
-  const percent = computed(() =>
-    progress.value?.total ? Math.round((progress.value.completed * 100) / progress.value.total) : 0,
+  const percent = ref(0)
+  watch(
+    scan,
+    (value, previous) => {
+      percent.value = Math.max(value?.id === previous?.id ? percent.value : 0, scanPercent(value))
+    },
+    { flush: 'sync' },
   )
   const profile = computed<ProbeProfileSummary | null>(() =>
     running.value ? scan.value?.profile || null : preview.value?.profile || null,
@@ -248,7 +254,7 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
     },
     { flush: 'sync' },
   )
-  watch([serviceID, areas, providerSet, mode], () => schedulePreflight(), {
+  watch([serviceID, areas, providerSet, mode, verifyAllEgress], () => schedulePreflight(), {
     flush: 'sync',
     deep: true,
   })
@@ -326,6 +332,7 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
       regions: areas.value,
       providers: providerSet.value,
       mode: mode.value,
+      verify_all_egress: verifyAllEgress.value || undefined,
     }
   }
 
@@ -528,6 +535,7 @@ export function useScanWorkbench({ discovery, historyState, feedback }: ScanWork
     areas,
     providerSet,
     mode,
+    verifyAllEgress,
     preview,
     previewCurrent,
     starting,

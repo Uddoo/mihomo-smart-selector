@@ -98,6 +98,7 @@ function setup(t, action) {
         ...accepted,
         status: server.completed === 2 ? 'complete' : 'running',
         progress: { completed: server.completed, total: 2 },
+        ...server.snapshot,
       })
     if (url === root + '/accepted/events') {
       if (action === 'retest') return new Response(null, { status: 503 })
@@ -227,7 +228,7 @@ for (const action of ['start', 'retest']) {
       assert.equal(state.failure.value, '')
       assert.equal(state.scan.value.id, 'accepted')
       assert.equal(state.configLocked.value, true)
-      assert.equal(state.percent.value, 50)
+      assert.equal(state.percent.value, 40)
       assert.ok(calls.includes(`GET ${root}/accepted/events`))
       if (action === 'start') {
         server.send({ kind: 'connected' })
@@ -273,3 +274,30 @@ for (const action of ['start', 'retest']) {
     assert.ok(!calls.some((call) => call.includes('/accepted')))
   })
 }
+
+test('selection-ready SSE discards stale screening rows until REST supplies the full ranking', async (t) => {
+  const { state, server, calls } = setup(t, 'start')
+  await restoreWorkbench(state)
+  await state.preflight()
+  await state.start()
+  await flush()
+  const progress = { stage: 'egress', completed: 2, total: 2, selection_ready: true }
+  const stale = { kind: 'candidate-complete', result: { name: 'old' }, progress }
+  server.send(stale)
+  await flush()
+  assert.equal(state.scan.value.progress.selection_ready, undefined)
+  server.snapshot = { progress, results: [{ name: 'one' }, { name: 'two' }] }
+  t.mock.timers.tick(250)
+  await flush()
+  assert.deepEqual(state.scan.value.results, server.snapshot.results)
+  assert.equal(state.scan.value.progress.selection_ready, true)
+  const count = calls.length
+  server.send({ kind: 'stage-progress', progress: { ...progress, stage_completed: 1 } })
+  server.send({ ...stale, progress: undefined })
+  await flush()
+  t.mock.timers.tick(250)
+  await flush()
+  assert.equal(calls.length, count)
+  assert.equal(state.scan.value.progress.stage_completed, 1)
+  assert.deepEqual(state.scan.value.results, server.snapshot.results)
+})

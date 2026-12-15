@@ -121,3 +121,58 @@ func (s *probeSelectorSession) readCandidateSelector(ctx context.Context, name s
 	}
 	return group, ""
 }
+
+// Preflight can reject a candidate, never authorize a write or trace evidence.
+// Bind the original selection before any other reads so concurrent changes
+// remain visible to selectCandidateWith.
+func (m *Manager) preflightEgress(ctx context.Context, group string, isolated *isolatedEgressCandidates, pending []*model.NodeResult) (*probeSelectorSession, []*model.NodeResult, string) {
+	if isolated == nil {
+		s, code := m.beginEgressProbeSelector(ctx, group)
+		return s, pending, code
+	}
+	selector, proxies, code := readProbeSelectorCatalog(ctx, m.egressClient, group)
+	if code != "" {
+		return nil, pending, code
+	}
+	if selector.Name != group || selector.Now == "" || !contains(selector.All, selector.Now) {
+		return nil, pending, "probe_selector_unconfirmed"
+	}
+	s := &probeSelectorSession{manager: m, client: m.egressClient, group: group, previous: selector.Now, expected: selector.Now}
+	providers, err := m.egressClient.ListProviders(ctx)
+	if err != nil {
+		return nil, pending, "egress_identity_unconfirmed"
+	}
+	business, err := m.client.ListProxies(ctx)
+	if err != nil {
+		return nil, pending, "egress_identity_unconfirmed"
+	}
+	owners, err := m.client.ListProviders(ctx)
+	if err != nil {
+		return nil, pending, "egress_identity_unconfirmed"
+	}
+	target := business[isolated.businessGroup]
+	members := func(g mihomo.Proxy) map[string]bool {
+		set := make(map[string]bool, len(g.All))
+		for _, name := range g.All {
+			set[name] = true
+		}
+		return set
+	}
+	inProbe, inTarget := members(selector), members(target)
+	probeLeaves, businessLeaves := egressProviderLeaves(providers, ""), egressProviderLeaves(owners, "")
+	matched := pending[:0]
+	for _, r := range pending {
+		node, known := isolated.nodes[r.Name]
+		a, okA := resolveEgressIdentity(proxies, probeLeaves, r.Name)
+		b, okB := resolveEgressIdentity(business, businessLeaves, r.Name)
+		switch {
+		case !inProbe[r.Name]:
+			r.EgressError = probeSelectionMessage("candidate_not_in_probe_selector")
+		case !known || target.Name != isolated.businessGroup || !strings.EqualFold(target.Type, "Selector") || !inTarget[r.Name] || !okA || !okB || a != node || b != node:
+			r.EgressError = probeSelectionMessage("egress_identity_unconfirmed")
+		default:
+			matched = append(matched, r)
+		}
+	}
+	return s, matched, ""
+}

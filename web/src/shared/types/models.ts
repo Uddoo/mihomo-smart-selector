@@ -151,6 +151,7 @@ export interface Scan {
     regions: string[]
     providers: string[]
     mode: 'stable' | 'quick'
+    verify_all_egress?: boolean
   }
   profile: ProbeProfileSummary
   progress: ScanProgress
@@ -162,6 +163,9 @@ export interface Scan {
 }
 
 export interface ScanProgress {
+  stage_completed?: number
+  stage_total?: number
+  selection_ready?: boolean
   stage?: string
   completed: number
   total: number

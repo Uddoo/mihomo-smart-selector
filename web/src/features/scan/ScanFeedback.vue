@@ -1,10 +1,12 @@
 <script setup lang="ts">
+import { stageLabel } from './scanProgress'
 import { computed } from 'vue'
 import { CheckCircle2, CircleAlert, CirclePause, LoaderCircle, ScanLine } from '@lucide/vue'
 import type { Scan } from '../../shared/types/models'
 import { t, translateMessage } from '../../i18n/index'
 
 const props = defineProps<{
+  percent: number
   scan: Scan | null
   starting: boolean
   startError: string
@@ -44,7 +46,7 @@ const title = computed(() => {
   if (props.startError) return t('扫描未启动')
   if (running.value && stopping.value)
     return stopping.value === 'now' ? t('正在停止扫描') : t('将在本批结束后停止')
-  if (running.value) return progress.value?.stage === 'refining' ? t('复测进行中') : t('初筛进行中')
+  if (running.value) return t(stageLabel(progress.value?.stage))
   return translateMessage(
     (
       {
@@ -67,13 +69,9 @@ const icon = computed(() =>
           ? LoaderCircle
           : ScanLine,
 )
-const percent = computed(() =>
-  progress.value?.total
-    ? Math.max(
-        0,
-        Math.min(100, Math.round((progress.value.completed * 100) / progress.value.total)),
-      )
-    : 0,
+const percent = computed(() => (progress.value ? props.percent : 0))
+const determinate = computed(
+  () => !!progress.value && (!!progress.value.total || percent.value > 0),
 )
 const context = computed(() =>
   props.starting || props.startError
@@ -89,6 +87,8 @@ const nextStep = computed(() => {
     return stopping.value === 'now'
       ? t('停止请求已提交，等待扫描确认；已返回的结果会保留。')
       : t('当前批次继续完成，之后不再启动新批次。也可立即停止。')
+  if (running.value && progress.value?.selection_ready)
+    return t('可手动选择节点，确认切换将结束可选出口验证。')
   if (running.value) return t('结果返回即更新排名，验证后分数仍可能变化')
   if (props.scan?.status === 'complete') return t('扫描不改变当前节点。请比较结果，再确认选择。')
   if (props.scan) return t('已返回的数据保留供查看；重新扫描完成后可选择节点。')
@@ -172,22 +172,24 @@ function duration(seconds?: number) {
                     p0: progress?.completed || 0,
                     p1: progress?.total || 0,
                   })
-          }}<small v-if="progress?.total_batches">
+          }}<small v-if="running && progress?.stage_total">
+            · {{ title }} {{ progress.stage_completed || 0 }} / {{ progress.stage_total }}</small
+          ><small v-else-if="progress?.total_batches && !progress.stage_total">
             ·
             {{
               t('第 {p0} / {p1} 批', { p0: progress.current_batch, p1: progress.total_batches })
             }}</small
           ></span
-        ><strong>{{ progress?.total ? percent + '%' : '—' }}</strong></div
+        ><strong>{{ determinate ? percent + '%' : '—' }}</strong></div
       >
       <div
         class="progress-track"
         role="progressbar"
         :aria-label="t('扫描进度')"
-        :aria-valuenow="progress?.total ? percent : undefined"
+        :aria-valuenow="determinate ? percent : undefined"
         :aria-valuemin="0"
         :aria-valuemax="100"
-        :aria-valuetext="title + (progress?.total ? ' · ' + percent + '%' : '')"
+        :aria-valuetext="title + (determinate ? ' · ' + percent + '%' : '')"
         ><span :style="{ transform: `scaleX(${percent / 100})` }"></span
       ></div>
       <dl class="feedback-metrics">
@@ -206,7 +208,7 @@ function duration(seconds?: number) {
         <div
           ><dt>{{ t('预计剩余') }}</dt
           ><dd>{{
-            running && !stopping && progress?.total && percent < 100
+            running && !stopping && progress?.total && progress.completed < progress.total
               ? duration(progress.estimated_remaining_seconds)
               : '—'
           }}</dd></div
@@ -230,6 +232,7 @@ function duration(seconds?: number) {
         class="feedback-actions"
       >
         <button
+          v-if="!progress?.stage || ['screening', 'refining'].includes(progress.stage)"
           :disabled="stopPending || !!stopping"
           @click="emit('stop', true)"
           >{{ stopping === 'batch' ? t('已请求批次结束后停止') : t('本批结束后停止') }}</button

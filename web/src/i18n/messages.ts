@@ -1030,6 +1030,19 @@ export const en = {
   扫描完成: 'Scan complete',
   扫描已停止: 'Scan stopped',
   复测进行中: 'Retesting',
+  正在准备出口验证: 'Preparing egress verification',
+  正在验证出口: 'Verifying egress',
+  正在严格验证: 'Running strict checks',
+  正在汇总结果: 'Finalizing results',
+  等待扫描结果可选: 'Waiting for selectable results',
+  '验证全部节点出口（耗时更长）': 'Verify egress for all nodes (takes longer)',
+  '确认切换将结束可选出口验证。': 'Confirming the switch will end optional egress verification.',
+  '可手动选择节点，确认切换将结束可选出口验证。':
+    'You can select a node now. Confirming the switch will end optional egress verification.',
+  '独立探测核心没有匹配的候选节点，已跳过出口验证':
+    'Egress verification skipped because the isolated probe core had no matching candidates.',
+  已按手动选择结束可选出口验证: 'Manual selection ended optional egress verification.',
+  未进入本轮出口验证范围: 'Outside the scope of this round of egress verification.',
   初筛进行中: 'Screening',
   准备就绪: 'Ready',
   '本次手动选择；保存绑定后下次自动使用':
