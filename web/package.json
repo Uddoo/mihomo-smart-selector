@@ -17,16 +17,16 @@
     "format:check": "prettier --check \"src/**/*.{vue,ts,css,mjs}\" \"build/*.mjs\" vite.config.ts"
   },
   "dependencies": {
-    "@lucide/vue": "^1.57.0",
-    "vue": "^3.5.44"
+    "@lucide/vue": "^1.91.0",
+    "vue": "^3.5.47"
   },
   "devDependencies": {
-    "@playwright/test": "1.64.1",
-    "@vitejs/plugin-vue": "^6.0.10",
-    "fflate": "0.8.3",
-    "prettier": "3.9.10",
+    "@playwright/test": "1.66.0",
+    "@vitejs/plugin-vue": "^6.1.1",
+    "fflate": "0.8.4",
+    "prettier": "3.10.2",
     "typescript": "^5.9.3",
-    "vite": "^8.3.4",
-    "vue-tsc": "^3.3.13"
+    "vite": "^8.4.2",
+    "vue-tsc": "^3.4.1"
   }
 }
